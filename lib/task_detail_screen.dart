@@ -1,0 +1,559 @@
+import 'dart:async';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'database.dart';
+import 'models.dart';
+
+class TaskDetailScreen extends StatefulWidget {
+  final TaskItem task;
+  const TaskDetailScreen({super.key, required this.task});
+
+  @override
+  State<TaskDetailScreen> createState() => _TaskDetailScreenState();
+}
+
+class _TaskDetailScreenState extends State<TaskDetailScreen> {
+  late TaskItem _task;
+  Timer? _timer;
+  int _elapsedSec = 0;
+  bool _isPaused = false;
+  bool _safetyChecked = false;
+  bool _showSafetyCheckbox = true;
+  int _totalPoints = 0;
+  InventoryItem? _linkedItem;
+
+  @override
+  void initState() {
+    super.initState();
+    _task = widget.task;
+    _loadData();
+    _restoreProgress();
+  }
+
+  void _restoreProgress() {
+    if (_task.startedAt == null) return;
+    if (_task.status != 'active' && _task.status != 'paused') return;
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    int elapsed;
+    if (_task.status == 'paused' && _task.pausedAt != null) {
+      elapsed = ((_task.pausedAt! - _task.startedAt!) / 1000).round() - (_task.pausedTotalSec ?? 0);
+    } else {
+      elapsed = ((nowMs - _task.startedAt!) / 1000).round() - (_task.pausedTotalSec ?? 0);
+    }
+    _elapsedSec = elapsed < 0 ? 0 : elapsed;
+    _isPaused = _task.status == 'paused';
+    if (_task.status == 'active') _startTimer();
+  }
+
+  Future<void> _loadData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final pts = await DatabaseHelper.instance.getPoints();
+
+    InventoryItem? item;
+    if (_task.itemId != null) {
+      final inventory = await DatabaseHelper.instance.getItems();
+      try {
+        item = inventory.firstWhere((i) => i.id == _task.itemId);
+      } catch (_) {}
+    }
+
+    if (mounted) {
+      setState(() {
+        _totalPoints = pts;
+        _linkedItem = item;
+        _showSafetyCheckbox = prefs.getBool('safety_checkbox') ?? true;
+        if (!_showSafetyCheckbox) {
+          _safetyChecked = true;
+        }
+      });
+    }
+  }
+
+  void _startTimer() {
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (mounted) setState(() => _elapsedSec++);
+    });
+  }
+
+  TaskItem _copyTask({String? status, int? startedAt, int? pausedTotalSec, int? pausedAt}) {
+    return TaskItem(
+      id: _task.id, title: _task.title, subtitle: _task.subtitle, zone: _task.zone,
+      slot: _task.slot, status: status ?? _task.status, reward: _task.reward, penalty: _task.penalty,
+      intensity: _task.intensity, itemId: _task.itemId, durationSec: _task.durationSec,
+      startedAt: startedAt ?? _task.startedAt, pausedTotalSec: pausedTotalSec ?? _task.pausedTotalSec,
+      pausedAt: pausedAt, bpm: _task.bpm, finisherText: _task.finisherText,
+      kind: _task.kind, hint: _task.hint, category: _task.category,
+    );
+  }
+
+  void _startTask() async {
+    final startedAt = DateTime.now().millisecondsSinceEpoch;
+    await DatabaseHelper.instance.updateTask(_task.id!, {
+      'status': 'active',
+      'started_at': startedAt,
+      'paused_total_sec': 0,
+      'paused_at': null,
+    });
+    setState(() {
+      _task = _copyTask(status: 'active', startedAt: startedAt, pausedTotalSec: 0);
+      _elapsedSec = 0;
+      _isPaused = false;
+    });
+    _startTimer();
+  }
+
+  void _pauseTask() async {
+    if (_isPaused) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final pauseStart = _task.pausedAt ?? nowMs;
+      final newPausedTotal = (_task.pausedTotalSec ?? 0) + ((nowMs - pauseStart) / 1000).round();
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'status': 'active',
+        'paused_total_sec': newPausedTotal,
+        'paused_at': null,
+      });
+      setState(() {
+        _task = _copyTask(status: 'active', pausedTotalSec: newPausedTotal);
+        _isPaused = false;
+      });
+      _startTimer();
+    } else {
+      _timer?.cancel();
+      final pausedAt = DateTime.now().millisecondsSinceEpoch;
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'status': 'paused',
+        'paused_at': pausedAt,
+      });
+      setState(() {
+        _task = _copyTask(status: 'paused', pausedAt: pausedAt);
+        _isPaused = true;
+      });
+    }
+  }
+
+  void _stopTask() async {
+    _timer?.cancel();
+    final progress = _task.durationSec != null && _task.durationSec! > 0
+        ? (_elapsedSec / _task.durationSec!).clamp(0.0, 1.0)
+        : 0.0;
+    final penalty = (_task.penalty * (1 - progress)).round();
+    await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'stopped');
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: _task.id!, delta: -penalty, reason: 'stopped',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Задание остановлено. Штраф: −$penalty ⭐')));
+      Navigator.pop(context);
+    }
+  }
+
+  void _completeTask() async {
+    if (_task.durationSec != null && _task.durationSec! > 60 && _elapsedSec < (_task.durationSec! * 0.1)) {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF16161A),
+          title: const Text('Вы уверены?'),
+          content: const Text('Вы прошли слишком мало времени. Засчитать выполнение прямо сейчас?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9D4EDD),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Да, засчитать'),
+            ),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+    }
+
+    _timer?.cancel();
+    await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: _task.id!,
+      delta: _task.reward,
+      reason: _task.kind == 'daily' ? 'daily' : 'done',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Задание выполнено! +${_task.reward} ⭐')));
+      Navigator.pop(context);
+    }
+  }
+
+  String _formatDuration(int sec) {
+    final h = sec ~/ 3600;
+    final m = (sec % 3600) ~/ 60;
+    final s = sec % 60;
+    if (h > 0) return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totalDuration = _task.durationSec ?? 0;
+    final progress = totalDuration > 0 ? (_elapsedSec / totalDuration).clamp(0.0, 1.0) : 0.0;
+    final remaining = totalDuration > 0 ? (totalDuration - _elapsedSec).clamp(0, totalDuration) : 0;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F0F13),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text(_task.title, style: const TextStyle(fontSize: 18)),
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_task.kind == 'daily')
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'Ежедневное занятие',
+                  style: TextStyle(color: Color(0xFFC77DFF), fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+              ),
+
+            if (_linkedItem != null && _linkedItem!.photoPath != null && File(_linkedItem!.photoPath!).existsSync())
+              Padding(
+                padding: const EdgeInsets.only(bottom: 20),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.file(
+                    File(_linkedItem!.photoPath!),
+                    width: double.infinity,
+                    height: 200,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+
+            Text(_task.subtitle, style: const TextStyle(color: Colors.grey, fontSize: 16)),
+
+            if (_task.hint != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF9D4EDD).withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.lightbulb, color: Color(0xFFC77DFF), size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _task.hint!,
+                        style: const TextStyle(color: Color(0xFFE0C3FC), fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.all(30),
+              decoration: BoxDecoration(color: const Color(0xFF16161A), borderRadius: BorderRadius.circular(20)),
+              child: Column(
+                children: [
+                  Text(_formatDuration(_elapsedSec), style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w300, letterSpacing: 2)),
+                  if (totalDuration > 0) ...[
+                    const SizedBox(height: 10),
+                    Text('Осталось: ${_formatDuration(remaining)}', style: const TextStyle(color: Colors.grey)),
+                    const SizedBox(height: 15),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: LinearProgressIndicator(
+                        value: progress, minHeight: 8,
+                        backgroundColor: Colors.white.withValues(alpha: 0.1),
+                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF9D4EDD)),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildPointsBox('Выполнение', '+${_task.reward}', Colors.greenAccent),
+                _buildPointsBox('Провал', '−${_task.penalty}', Colors.redAccent),
+                _buildPointsBox('Баланс', '$_totalPoints', const Color(0xFFC77DFF)),
+              ],
+            ),
+            const SizedBox(height: 20),
+            if (_task.finisherText != null)
+              Container(
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(color: const Color(0xFF9D4EDD).withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, color: Color(0xFFC77DFF)),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(_task.finisherText!, style: const TextStyle(color: Color(0xFFC77DFF)))),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 20),
+            if (_task.status == 'planned') ...[
+              if (_showSafetyCheckbox)
+                CheckboxListTile(
+                  title: const Text('Я останавливаюсь немедленно при боли или дискомфорте'),
+                  value: _safetyChecked,
+                  activeColor: const Color(0xFF9D4EDD),
+                  onChanged: (v) => setState(() => _safetyChecked = v!),
+                ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: _safetyChecked ? const Color(0xFF9D4EDD) : Colors.grey,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  ),
+                  onPressed: _safetyChecked ? _startTask : null,
+                  child: const Text('▶ Начать задание', style: TextStyle(fontSize: 18)),
+                ),
+              ),
+            ] else if (_task.status == 'active') ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF9D4EDD),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15)
+                      ),
+                      onPressed: _pauseTask,
+                      child: Text(_isPaused ? '▶ Продолжить' : '⏸ Пауза'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15)
+                      ),
+                      onPressed: _completeTask,
+                      child: const Text('✓ Выполнено'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.redAccent,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15)
+                  ),
+                  onPressed: _stopTask,
+                  child: const Text('⏹ Стоп (штраф)'),
+                ),
+              ),
+            ] else if (_task.status == 'paused') ...[
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF9D4EDD),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 15)
+                  ),
+                  onPressed: _pauseTask,
+                  child: const Text('▶ Продолжить', style: TextStyle(fontSize: 18)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.green,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15)
+                      ),
+                      onPressed: _completeTask,
+                      child: const Text('✓ Выполнено'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 15)
+                      ),
+                      onPressed: _stopTask,
+                      child: const Text('⏹ Стоп'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            if (_task.bpm != null) ...[
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  icon: const Icon(Icons.flash_on),
+                  label: Text('Ритмовод ${_task.bpm}/мин'),
+                  style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF9D4EDD)),
+                      foregroundColor: const Color(0xFFC77DFF),
+                      padding: const EdgeInsets.symmetric(vertical: 15)
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => PacerScreen(bpm: _task.bpm!, durationSec: totalDuration > 0 ? remaining : 60)),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPointsBox(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      decoration: BoxDecoration(color: const Color(0xFF16161A), borderRadius: BorderRadius.circular(10)),
+      child: Column(
+        children: [
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+          const SizedBox(height: 5),
+          Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
+        ],
+      ),
+    );
+  }
+}
+
+// ПУЛЬСИРУЮЩИЙ РИТМОВОД
+class PacerScreen extends StatefulWidget {
+  final int bpm;
+  final int durationSec;
+  const PacerScreen({super.key, required this.bpm, required this.durationSec});
+
+  @override
+  State<PacerScreen> createState() => _PacerScreenState();
+}
+
+class _PacerScreenState extends State<PacerScreen> {
+  Timer? _timer;
+  int _elapsedSec = 0;
+  bool _isPulse = false;
+  int _tickCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final intervalMs = (60000 / widget.bpm).round();
+    _timer = Timer.periodic(Duration(milliseconds: intervalMs), (t) {
+      if (mounted) {
+        setState(() {
+          _isPulse = !_isPulse;
+          _tickCount++;
+          _elapsedSec = _tickCount * intervalMs ~/ 1000;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final remaining = widget.durationSec - _elapsedSec;
+    final animDuration = Duration(milliseconds: (60000 / widget.bpm).round() ~/ 2);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          Center(
+            child: AnimatedContainer(
+              duration: animDuration,
+              width: _isPulse ? 140 : 90,
+              height: _isPulse ? 140 : 90,
+              decoration: BoxDecoration(
+                  color: const Color(0xFF9D4EDD),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF9D4EDD).withValues(alpha: _isPulse ? 0.8 : 0.2),
+                      blurRadius: _isPulse ? 50 : 10,
+                      spreadRadius: _isPulse ? 15 : 0,
+                    )
+                  ]
+              ),
+            ),
+          ),
+          Positioned(
+            top: 60, left: 30,
+            child: Text('${remaining > 0 ? remaining : 0}с', style: const TextStyle(fontSize: 24, color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+          Positioned(
+            top: 60, right: 30,
+            child: Text('${widget.bpm}/мин', style: const TextStyle(fontSize: 18, color: Colors.white70)),
+          ),
+          Positioned(
+            bottom: 100, left: 30,
+            child: Text('Тактов: $_tickCount', style: const TextStyle(fontSize: 16, color: Colors.white70)),
+          ),
+          Positioned(
+            bottom: 60, right: 30,
+            child: IconButton(
+              icon: const Icon(Icons.close, color: Colors.white, size: 32),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

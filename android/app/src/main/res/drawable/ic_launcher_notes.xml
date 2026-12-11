@@ -1,0 +1,8 @@
+$xml = @'
+    <?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_notes_bg"/>
+    <foreground android:drawable="@drawable/ic_notes_fg"/>
+</adaptive-icon>
+    '@
+    [System.IO.File]::WriteAllText("C:\Users\samla\<папка_проекта>\android\app\src\main\res\mipmap-anydpi-v26\ic_launcher_notes.xml", $xml, (New-Object System.Text.UTF8Encoding($false)))

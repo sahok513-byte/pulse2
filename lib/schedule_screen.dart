@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:home_widget/home_widget.dart';
+import 'database.dart';
+import 'models.dart';
+
+class ScheduleScreen extends StatefulWidget {
+  const ScheduleScreen({super.key});
+
+  @override
+  State<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends State<ScheduleScreen> {
+  List<ScheduleShift> _shifts = [];
+  DateTime _currentMonth = DateTime.now();
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSchedule();
+  }
+
+  Future<void> _loadSchedule() async {
+    final shifts = await DatabaseHelper.instance.getSchedule();
+    if (!mounted) return;
+    setState(() {
+      _shifts = shifts;
+      _isLoading = false;
+    });
+  }
+
+  Future<void> _updateWidgetData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final shifts = await DatabaseHelper.instance.getSchedule();
+      final now = DateTime.now();
+      final tomorrow = now.add(const Duration(days: 1));
+      final tomorrowStr = DateFormat('yyyy-MM-dd').format(tomorrow);
+      final t = shifts.firstWhere(
+            (s) => s.date == tomorrowStr,
+        orElse: () => ScheduleShift(date: tomorrowStr, isDayOff: true),
+      );
+
+      String nextShift = 'Выходной';
+      String sleepTime = '—';
+      if (!t.isDayOff && t.shiftStart != null) {
+        nextShift = 'смена ${t.shiftStart!.substring(0, 5)}';
+        final sleepHours = prefs.getInt('sleep_hours') ?? 8;
+        final prepMin = prefs.getInt('prep_minutes') ?? 60;
+        final p = t.shiftStart!.split(':');
+        final startMin = int.parse(p[0]) * 60 + int.parse(p[1]);
+        var wake = startMin - prepMin;
+        if (wake < 0) wake += 1440;
+        var sleep = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
+        sleepTime = '${(sleep ~/ 60).toString().padLeft(2, '0')}:${(sleep % 60).toString().padLeft(2, '0')}';
+      }
+
+      await HomeWidget.saveWidgetData<String>('next_shift', nextShift);
+      await HomeWidget.saveWidgetData<String>('sleep_time', sleepTime);
+      await HomeWidget.updateWidget(androidName: 'PulseWidget');
+    } catch (_) {}
+  }
+
+  Future<void> _saveShift(String date, String? start, String? end, bool isDayOff) async {
+    await DatabaseHelper.instance.saveShift(ScheduleShift(
+      date: date,
+      shiftStart: start,
+      shiftEnd: end,
+      isDayOff: isDayOff,
+    ));
+    await _loadSchedule();
+    await _updateWidgetData();
+  }
+
+  void _showShiftDialog(String date) {
+    final existing = _shifts.firstWhere(
+          (s) => s.date == date,
+      orElse: () => ScheduleShift(date: date),
+    );
+    final startCtrl = TextEditingController(text: existing.shiftStart ?? '09:00');
+    final endCtrl = TextEditingController(text: existing.shiftEnd ?? '18:00');
+    bool isDayOff = existing.isDayOff;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: const Color(0xFF16161A),
+          title: Text(DateFormat('d MMMM', 'ru').format(DateTime.parse(date))),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SwitchListTile(
+                title: const Text('Выходной'),
+                value: isDayOff,
+                activeThumbColor: const Color(0xFF9D4EDD),
+                onChanged: (v) => setState(() => isDayOff = v),
+              ),
+              if (!isDayOff) ...[
+                TextField(
+                  controller: startCtrl,
+                  decoration: const InputDecoration(labelText: 'Начало смены', labelStyle: TextStyle(color: Colors.grey)),
+                  onTap: () async {
+                    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0));
+                    if (t != null) {
+                      startCtrl.text = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                    }
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: endCtrl,
+                  decoration: const InputDecoration(labelText: 'Конец смены', labelStyle: TextStyle(color: Colors.grey)),
+                  onTap: () async {
+                    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 18, minute: 0));
+                    if (t != null) {
+                      endCtrl.text = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                    }
+                  },
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await DatabaseHelper.instance.deleteShift(date);
+                await _loadSchedule();
+                await _updateWidgetData();
+                if (context.mounted) Navigator.pop(context);
+              },
+              child: const Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9D4EDD),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () {
+                _saveShift(
+                  date,
+                  isDayOff ? null : startCtrl.text,
+                  isDayOff ? null : endCtrl.text,
+                  isDayOff,
+                );
+                Navigator.pop(context);
+              },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _applyPattern(String pattern) async {
+    final start = _currentMonth;
+    final end = DateTime(start.year, start.month + 1, 0);
+    List<int> workDays;
+    switch (pattern) {
+      case '5/2':
+        workDays = [1, 1, 1, 1, 1, 0, 0];
+        break;
+      case '2/2':
+        workDays = [1, 1, 0, 0];
+        break;
+      case '3/1':
+        workDays = [1, 1, 1, 0];
+        break;
+      case '3/3':
+        workDays = [1, 1, 1, 0, 0, 0];
+        break;
+      default:
+        workDays = [1, 1, 1, 1, 1, 0, 0];
+    }
+    int dayCounter = 0;
+    for (int d = 1; d <= end.day; d++) {
+      final date = DateTime(start.year, start.month, d);
+      bool isWork;
+      if (pattern == '5/2') {
+        isWork = date.weekday <= 5;
+      } else {
+        isWork = workDays[dayCounter % workDays.length] == 1;
+        dayCounter++;
+      }
+      final dateStr = DateFormat('yyyy-MM-dd').format(date);
+      await _saveShift(dateStr, isWork ? '09:00' : null, isWork ? '18:00' : null, !isWork);
+    }
+    await _loadSchedule();
+    await _updateWidgetData();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final firstDay = DateTime(_currentMonth.year, _currentMonth.month, 1);
+    final lastDay = DateTime(_currentMonth.year, _currentMonth.month + 1, 0);
+    final firstWeekday = firstDay.weekday;
+
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          DateFormat('MMMM yyyy', 'ru').format(_currentMonth),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
+            tooltip: 'Очистить месяц',
+            onPressed: () async {
+              final monthStr = DateFormat('yyyy-MM').format(_currentMonth);
+              final confirm = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: const Color(0xFF16161A),
+                  title: const Text('Очистить месяц?'),
+                  content: const Text('Все смены за этот месяц будут удалены.'),
+                  actions: [
+                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.redAccent,
+                        foregroundColor: Colors.white,
+                      ),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: const Text('Удалить'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirm == true) {
+                await DatabaseHelper.instance.clearMonthShifts(monthStr);
+                await _loadSchedule();
+                await _updateWidgetData();
+              }
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.chevron_left),
+            onPressed: () => setState(() {
+              _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1);
+            }),
+          ),
+          IconButton(
+            icon: const Icon(Icons.chevron_right),
+            onPressed: () => setState(() {
+              _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1);
+            }),
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Row(
+              children: [
+                const Text('Шаблон:', style: TextStyle(color: Colors.grey)),
+                const SizedBox(width: 10),
+                ...['5/2', '2/2', '3/1', '3/3'].map((p) => Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ActionChip(
+                    label: Text(p),
+                    backgroundColor: const Color(0xFF16161A),
+                    labelStyle: const TextStyle(color: Colors.white),
+                    onPressed: () => _applyPattern(p),
+                  ),
+                )),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+                  .map((d) => Expanded(
+                child: Center(
+                  child: Text(d, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                ),
+              ))
+                  .toList(),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 7,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 4,
+              ),
+              itemCount: firstWeekday - 1 + lastDay.day,
+              itemBuilder: (context, index) {
+                if (index < firstWeekday - 1) return const SizedBox.shrink();
+                final day = index - (firstWeekday - 1) + 1;
+                final date = DateTime(_currentMonth.year, _currentMonth.month, day);
+                final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                final shift = _shifts.firstWhere(
+                      (s) => s.date == dateStr,
+                  orElse: () => ScheduleShift(date: dateStr),
+                );
+                final isToday = date.day == DateTime.now().day &&
+                    date.month == DateTime.now().month &&
+                    date.year == DateTime.now().year;
+
+                return GestureDetector(
+                  onTap: () => _showShiftDialog(dateStr),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: shift.isDayOff
+                          ? const Color(0xFF16161A)
+                          : shift.shiftStart != null
+                          ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
+                          : Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(8),
+                      border: isToday ? Border.all(color: const Color(0xFFC77DFF), width: 2) : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          '$day',
+                          style: TextStyle(
+                            color: shift.isDayOff ? Colors.grey : Colors.white,
+                            fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                        if (shift.shiftStart != null)
+                          Text(
+                            shift.shiftStart!.substring(0, 5),
+                            style: const TextStyle(color: Colors.white, fontSize: 9),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

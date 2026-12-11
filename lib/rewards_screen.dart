@@ -1,0 +1,327 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'database.dart';
+import 'models.dart';
+import 'generator.dart';
+
+class RewardsScreen extends StatefulWidget {
+  const RewardsScreen({super.key});
+
+  @override
+  State<RewardsScreen> createState() => _RewardsScreenState();
+}
+
+class _RewardsScreenState extends State<RewardsScreen> {
+  int _points = 0;
+  int _freedomUntil = 0;
+  bool _isLoading = true;
+  final TaskGenerator _generator = TaskGenerator();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final pts = await DatabaseHelper.instance.getPoints();
+    if (!mounted) return;
+    setState(() {
+      _points = pts;
+      _freedomUntil = prefs.getInt('freedom_until') ?? 0;
+      _isLoading = false;
+    });
+  }
+
+  bool get _freedomActive =>
+      _freedomUntil > DateTime.now().millisecondsSinceEpoch;
+
+  String _freedomLeft() {
+    final left = _freedomUntil - DateTime.now().millisecondsSinceEpoch;
+    if (left <= 0) return '0 мин';
+    final h = left ~/ 3600000;
+    final m = (left % 3600000) ~/ 60000;
+    return '$h ч $m мин';
+  }
+
+  Future<bool> _confirm(String title, int price) async {
+    return await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161A),
+        title: Text(title),
+        content: Text('Списать $price баллов?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF9D4EDD),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Купить'),
+          ),
+        ],
+      ),
+    ) ?? false;
+  }
+
+  void _snack(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<bool> _isAtWorkNow(SharedPreferences prefs) async {
+    if (!(prefs.getBool('work_mode') ?? true)) return false;
+    final now = DateTime.now();
+    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final shifts = await DatabaseHelper.instance.getSchedule();
+    final shift = shifts.firstWhere(
+          (s) => s.date == todayStr,
+      orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
+    );
+    if (shift.isDayOff || shift.shiftStart == null || shift.shiftEnd == null) return false;
+    int toMin(String s) {
+      final p = s.split(':');
+      return int.parse(p[0]) * 60 + int.parse(p[1]);
+    }
+    final start = toMin(shift.shiftStart!);
+    final end = toMin(shift.shiftEnd!);
+    final nowMin = now.hour * 60 + now.minute;
+    if (end >= start) return nowMin >= start && nowMin <= end;
+    return nowMin >= start || nowMin <= end;
+  }
+
+  Future<void> _buyReroll() async {
+    final tasks = await DatabaseHelper.instance.getTasks();
+    final planned = tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+    if (planned.isEmpty) {
+      _snack('Нет запланированных заданий для переброса');
+      return;
+    }
+    final target = planned.first;
+
+    final prefs = await SharedPreferences.getInstance();
+    final inventory = await DatabaseHelper.instance.getItems();
+    final disabledStr = prefs.getString('disabled_categories') ?? '';
+    final disabled = <String, bool>{};
+    if (disabledStr.isNotEmpty) {
+      for (final k in disabledStr.split(',')) {
+        if (k.isNotEmpty) disabled[k] = true;
+      }
+    }
+    final atWork = await _isAtWorkNow(prefs);
+    final activeForGen = tasks.where((t) => t.id != target.id).toList();
+
+    final newTask = _generator.generateTask(
+      activeTasks: activeForGen,
+      inventory: inventory,
+      isWorkMode: atWork,
+      workMode: prefs.getString('work_mode_type') ?? 'base',
+      maxConcurrent: prefs.getInt('max_tasks') ?? 5,
+      disabledCategories: disabled,
+      level: prefs.getString('active_preset') ?? 'custom',
+    );
+    if (newTask == null) {
+      _snack('Перебросить не получилось: нет доступных заданий');
+      return;
+    }
+    if (_points < 30) {
+      _snack('Не хватает баллов: нужно 30, есть $_points');
+      return;
+    }
+    if (!await _confirm('Переброс задания', 30)) return;
+
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0, delta: -30, reason: 'spend_reroll',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    final m = newTask.toMap();
+    m.remove('id');
+    await DatabaseHelper.instance.updateTask(target.id!, m);
+    _snack('Задание заменено');
+    _load();
+  }
+
+  Future<void> _buySkip() async {
+    final tasks = await DatabaseHelper.instance.getTasks();
+    final planned = tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+    if (planned.isEmpty) {
+      _snack('Нет запланированных заданий');
+      return;
+    }
+    final target = planned.first;
+    if (_points < 50) {
+      _snack('Не хватает баллов: нужно 50, есть $_points');
+      return;
+    }
+    if (!await _confirm('Отмена без штрафа', 50)) return;
+
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: target.id ?? 0, delta: -50, reason: 'spend_skip',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    await DatabaseHelper.instance.updateTaskStatus(target.id!, 'stopped');
+    _snack('Задание отменено без штрафа');
+    _load();
+  }
+
+  Future<void> _buyRare() async {
+    if (_points < 100) {
+      _snack('Не хватает баллов: нужно 100, есть $_points');
+      return;
+    }
+    if (!await _confirm('Редкое задание', 100)) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('force_rare', true);
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0, delta: -100, reason: 'spend_rare',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    _snack('Следующее сгенерированное задание будет редким');
+    _load();
+  }
+
+  Future<void> _buyFreedom(int hours, int price, String label) async {
+    if (_freedomActive) {
+      _snack('Свобода уже активна (осталось ${_freedomLeft()})');
+      return;
+    }
+    if (_points < price) {
+      _snack('Не хватает баллов: нужно $price, есть $_points');
+      return;
+    }
+    if (!await _confirm(label, price)) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final until = DateTime.now().add(Duration(hours: hours)).millisecondsSinceEpoch;
+    await prefs.setInt('freedom_until', until);
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0, delta: -price, reason: 'spend_freedom',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    _snack('$label активировано');
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Награды', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161A),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.star, color: Color(0xFFC77DFF), size: 32),
+                const SizedBox(width: 12),
+                Text('$_points', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+                const SizedBox(width: 8),
+                const Text('баллов', style: TextStyle(color: Colors.grey, fontSize: 16)),
+              ],
+            ),
+          ),
+          if (_freedomActive)
+            Container(
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: const Color(0xFF9D4EDD).withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.beach_access, color: Color(0xFFC77DFF)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Свобода ещё ${_freedomLeft()} — новые задания не выдаются',
+                      style: const TextStyle(color: Color(0xFFC77DFF)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 20),
+          _buildRewardCard(Icons.casino, 'Переброс задания',
+              'Заменить последнее запланированное задание новым', 30, _buyReroll),
+          _buildRewardCard(Icons.block, 'Отмена без штрафа',
+              'Убрать запланированное задание, штраф не списывается', 50, _buySkip),
+          _buildRewardCard(Icons.auto_awesome, 'Редкое задание',
+              'Следующее задание будет редким (×1.5 баллов)', 100, _buyRare),
+          _buildRewardCard(Icons.nights_stay, 'Вечер свободы',
+              '12 часов без новых заданий', 150, () => _buyFreedom(12, 150, 'Вечер свободы')),
+          _buildRewardCard(Icons.beach_access, 'День свободы',
+              '24 часа без новых заданий', 400, () => _buyFreedom(24, 400, 'День свободы')),
+          const SizedBox(height: 40),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRewardCard(IconData icon, String title, String desc, int price, Future<void> Function() onTap) {
+    final affordable = _points >= price;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(
+            color: affordable ? const Color(0xFF9D4EDD).withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.05),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: affordable ? const Color(0xFFC77DFF) : Colors.grey, size: 28),
+            const SizedBox(width: 15),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  const SizedBox(height: 4),
+                  Text(desc, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: affordable ? const Color(0xFF9D4EDD).withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.star, size: 14, color: affordable ? const Color(0xFFC77DFF) : Colors.grey),
+                  const SizedBox(width: 4),
+                  Text('$price', style: TextStyle(
+                    color: affordable ? const Color(0xFFC77DFF) : Colors.grey,
+                    fontWeight: FontWeight.bold,
+                  )),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
