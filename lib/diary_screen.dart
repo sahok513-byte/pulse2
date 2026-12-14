@@ -1,3 +1,4 @@
+import 'top_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'database.dart';
@@ -60,8 +61,10 @@ class _DiaryScreenState extends State<DiaryScreen> {
     ));
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Заметка сохранена!')),
+      showTopToast(
+        context,
+        'Заметка сохранена!',
+        icon: Icons.book_outlined,
       );
       FocusScope.of(context).unfocus();
     }

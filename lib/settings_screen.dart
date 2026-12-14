@@ -1,8 +1,9 @@
-import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'stats_screen.dart';
+
+import 'app_icon_service.dart';
 import 'schedule_screen.dart';
+import 'stats_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -19,13 +20,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _workMode = true;
   String _workModeType = 'base';
   bool _safetyCheckbox = true;
-  bool _hiddenIcon = false;
+  String _appIconKey = 'pulse';
   bool _notifEnabled = true;
   int _notifHour = 21;
   int _sleepHours = 8;
   Set<String> _disabled = {};
 
-  // Все категории из генератора
   static const List<Map<String, dynamic>> _categories = [
     {'key': 'water', 'title': 'Вода'},
     {'key': 'posture', 'title': 'Осанка'},
@@ -143,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _workMode = prefs.getBool('work_mode') ?? true;
       _workModeType = prefs.getString('work_mode_type') ?? 'base';
       _safetyCheckbox = prefs.getBool('safety_checkbox') ?? true;
-      _hiddenIcon = prefs.getBool('hidden_icon') ?? false;
+      _appIconKey = prefs.getString('app_icon_key') ?? 'pulse';
       _notifEnabled = prefs.getBool('notif_enabled') ?? true;
       _notifHour = prefs.getInt('notif_hour') ?? 21;
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
@@ -180,13 +180,56 @@ class _SettingsScreenState extends State<SettingsScreen> {
     await _save('max_tasks', slots);
   }
 
-  Future<void> _toggleHiddenIcon(bool val) async {
-    setState(() => _hiddenIcon = val);
-    await _save('hidden_icon', val);
+  String _appIconLabel() {
+    switch (_appIconKey) {
+      case 'notes':
+        return 'Заметки';
+      case 'calendar':
+        return 'Календарь';
+      case 'utilities':
+        return 'Утилиты';
+      default:
+        return 'Pulse';
+    }
+  }
+
+  Future<void> _showIconPicker() async {
+    const keys = ['pulse', 'notes', 'calendar', 'utilities'];
+    const labels = {
+      'pulse': 'Pulse (базовая)',
+      'notes': 'Заметки (скрытная)',
+      'calendar': 'Календарь (нейтральная)',
+      'utilities': 'Утилиты (нейтральная)',
+    };
+
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF16161A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: keys
+              .map((k) => ListTile(
+            title: Text(labels[k]!),
+            trailing: _appIconKey == k
+                ? const Icon(Icons.check, color: Color(0xFFC77DFF))
+                : null,
+            onTap: () => Navigator.pop(ctx, k),
+          ))
+              .toList(),
+        ),
+      ),
+    );
+
+    if (picked == null || picked == _appIconKey) return;
+
+    setState(() => _appIconKey = picked);
+    await _save('app_icon_key', picked);
     try {
-      // Если нативная часть app_icon_service подключена
-      // ignore: avoid_dynamic_calls
-      await const MethodChannel('app_icon_service').invokeMethod('setDisguised', val);
+      await AppIconService.setAlias(picked);
     } catch (_) {}
   }
 
@@ -204,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
           const SizedBox(height: 16),
 
-          // СТАТИСТИКА (переход)
+          // Статистика
           InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
@@ -246,14 +289,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 20),
           _sectionTitle('Приватность'),
-          SwitchListTile(
+
+          ListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Скрытая иконка «Заметки»'),
-            subtitle: const Text('Сменить иконку и имя приложения',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
-            value: _hiddenIcon,
-            activeColor: const Color(0xFF9D4EDD),
-            onChanged: _toggleHiddenIcon,
+            leading: const Icon(Icons.apps, color: Colors.grey),
+            title: const Text('Иконка приложения'),
+            subtitle: Text(_appIconLabel(),
+                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            onTap: _showIconPicker,
           ),
 
           const Divider(color: Colors.white10),

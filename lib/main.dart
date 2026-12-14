@@ -15,10 +15,10 @@ import 'settings_screen.dart';
 import 'task_detail_screen.dart';
 import 'diary_screen.dart';
 import 'rewards_screen.dart';
-import 'stats_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
+import 'duration_format.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -62,7 +62,6 @@ class PulseApp extends StatelessWidget {
   }
 }
 
-/// Ворота: если PIN задан — сначала экран блокировки.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -191,6 +190,7 @@ class _TodayScreenState extends State<TodayScreen> {
   String? _error;
   final TaskGenerator _generator = TaskGenerator();
   Timer? _midnightTimer;
+  Timer? _uiTicker;
 
   bool _isWorkMode = false;
   String _workMode = 'base';
@@ -206,11 +206,15 @@ class _TodayScreenState extends State<TodayScreen> {
   void initState() {
     super.initState();
     _loadAll();
+    _uiTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _midnightTimer?.cancel();
+    _uiTicker?.cancel();
     super.dispose();
   }
 
@@ -239,12 +243,10 @@ class _TodayScreenState extends State<TodayScreen> {
     });
   }
 
-
   Future<void> _loadAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Читаем отключённые категории (новый ключ disabled_task_types + старый fallback)
       final disabled = <String, bool>{};
       final disabledList = prefs.getStringList('disabled_task_types');
       if (disabledList != null) {
@@ -260,7 +262,6 @@ class _TodayScreenState extends State<TodayScreen> {
         }
       }
 
-      // 1. Автопровал вчерашних + автозачёт истёкших таймеров
       final now = DateTime.now();
       final startOfToday = DateTime(now.year, now.month, now.day);
       final failRes = await DatabaseHelper.instance.failOverdue(
@@ -268,7 +269,6 @@ class _TodayScreenState extends State<TodayScreen> {
       final failed = failRes['failed'] ?? 0;
       final autoDone = failRes['autoDone'] ?? 0;
 
-      // 2. Ежедневные задания
       final level = prefs.getString('task_preset') ??
           prefs.getString('active_preset') ??
           'custom';
@@ -336,7 +336,6 @@ class _TodayScreenState extends State<TodayScreen> {
       await HomeWidget.saveWidgetData<String>('sleep_time', sleepTime);
       await HomeWidget.updateWidget(androidName: 'PulseWidget');
 
-      // Вечернее напоминание
       if (prefs.getBool('notif_enabled') ?? true) {
         await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
       }
@@ -431,7 +430,6 @@ class _TodayScreenState extends State<TodayScreen> {
       return;
     }
 
-    // 👇 ВСТАВИТЬ СЮДА
     if (result.extendTaskId == null && limitReached) {
       if (!mounted) return;
       showTopToast(
@@ -606,7 +604,6 @@ class _TodayScreenState extends State<TodayScreen> {
               ),
               const SizedBox(height: 20),
 
-              // 4 КУБА 2x2
               GridView.count(
                 crossAxisCount: 2,
                 shrinkWrap: true,
@@ -724,9 +721,15 @@ class _TodayScreenState extends State<TodayScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(value,
-                  style: const TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.bold)),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value,
+                      style: const TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.bold)),
+                ),
+              ),
               const SizedBox(width: 6),
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
@@ -737,6 +740,47 @@ class _TodayScreenState extends State<TodayScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildTaskTrailing(TaskItem task, bool isActive, bool isDone) {
+    if (isDone) {
+      return const Icon(Icons.check_circle, color: Colors.green, size: 28);
+    }
+    if (isActive && task.isTimed) {
+      final isPaused = task.status == 'paused';
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isPaused ? Icons.pause_circle_outline : Icons.timer_outlined,
+            color: isPaused ? Colors.orangeAccent : const Color(0xFF9D4EDD),
+            size: 20,
+          ),
+          const SizedBox(height: 2),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 76),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatDurationRu(task.remaining, compact: true),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isPaused
+                      ? Colors.orangeAccent
+                      : const Color(0xFFC77DFF),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Icon(
+      isActive ? Icons.play_circle : Icons.radio_button_unchecked,
+      color: isActive ? const Color(0xFF9D4EDD) : Colors.grey,
+      size: 28,
     );
   }
 
@@ -830,19 +874,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ],
               ),
             ),
-            Icon(
-              isDone
-                  ? Icons.check_circle
-                  : isActive
-                  ? Icons.play_circle
-                  : Icons.radio_button_unchecked,
-              color: isDone
-                  ? Colors.green
-                  : isActive
-                  ? const Color(0xFF9D4EDD)
-                  : Colors.grey,
-              size: 28,
-            ),
+            _buildTaskTrailing(task, isActive, isDone),
           ],
         ),
       ),

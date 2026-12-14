@@ -1,3 +1,4 @@
+import 'top_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database.dart';
@@ -73,8 +74,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   void _snack(String text) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(text)));
+    showTopToast(context, text, icon: Icons.card_giftcard);
   }
 
   Future<bool> _isAtWorkNow(SharedPreferences prefs) async {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'top_toast.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -221,8 +222,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Задание остановлено. Штраф: −$penalty ⭐')));
+      showTopToast(
+        context,
+        'Задание остановлено. Штраф: −$penalty ⭐',
+        icon: Icons.stop_circle_outlined,
+      );
       Navigator.pop(context);
     }
   }
@@ -239,8 +243,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ));
     await updateStreak();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Задание выполнено! +${_task.reward} ⭐')));
+      showTopToast(
+        context,
+        'Задание выполнено! +${_task.reward} ⭐',
+        icon: Icons.check_circle_outline,
+      );
       Navigator.pop(context);
     }
   }

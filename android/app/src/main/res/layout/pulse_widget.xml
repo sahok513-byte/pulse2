@@ -8,22 +8,20 @@
     android:background="#1E1E24"
     android:gravity="center_vertical">
 
-    <TextClock
+    <TextView
         android:id="@+id/widget_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:format24Hour="HH:mm"
-        android:format12Hour="HH:mm"
+        android:text="00:00"
         android:textSize="42sp"
         android:textColor="#FFFFFF"
         android:fontFamily="sans-serif-light" />
 
-    <TextClock
+    <TextView
         android:id="@+id/widget_date"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:format24Hour="EEEE, d MMMM"
-        android:format12Hour="EEEE, d MMMM"
+        android:text=""
         android:textSize="14sp"
         android:textColor="#AAAAAA" />
 
