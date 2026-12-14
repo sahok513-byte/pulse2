@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Экран блокировки: просит PIN при запуске, если он задан.
 class PinLockScreen extends StatefulWidget {
   final String pin;
   final VoidCallback onUnlocked;

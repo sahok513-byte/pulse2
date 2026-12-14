@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
 
-/// Иконка в фирменном стиле Pulse: градиентный фиолетовый круг + силуэт.
-/// size — диаметр круга (44 для карточек задач, 60 для гардероба).
 Widget getIconForSubtype(String subtype, {double size = 60}) {
   switch (subtype) {
   // Игрушки

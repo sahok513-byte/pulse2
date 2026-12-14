@@ -830,7 +830,6 @@ class TaskGenerator {
       if (rareOnes.isNotEmpty) pool = rareOnes;
     }
 
-    // Веса: уборка втрое реже, недавние категории — ещё втрое реже
     final weights = pool.map((c) {
       var w = c.category == 'clean_home' ? 0.35 : 1.0;
       if (_recentCategories.contains(c.category)) w *= 0.3;

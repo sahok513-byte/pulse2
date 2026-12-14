@@ -9,13 +9,9 @@ import 'models.dart';
 final FlutterLocalNotificationsPlugin _notif =
 FlutterLocalNotificationsPlugin();
 
-/// Инициализация уведомлений: таймзона + плагин.
-/// Разрешение здесь НЕ запрашиваем — иначе на Android 13+ диалог не покажется.
 Future<void> initNotifications() async {
   tzdata.initializeTimeZones();
 
-  // Ставим локальную таймзону по текущему смещению устройства.
-  // (Без пакета flutter_timezone — минимально достаточный fallback.)
   try {
     final offset = DateTime.now().timeZoneOffset;
     final h = offset.inHours;
@@ -49,15 +45,10 @@ Future<void> initNotifications() async {
       ),
     );
   } catch (_) {
-    // не блокируем запуск приложения, если плагин не поднялся
   }
 }
 
-/// Ежедневное напоминание в заданный час (повторяется само).
-/// Вызывать можно из UI — здесь же покажется системный диалог разрешения,
-/// если его ещё нет.
 Future<void> scheduleDailyReminder(int hour) async {
-  // 1. Проверяем/запрашиваем разрешение (Activity уже активна)
   try {
     final android = _notif.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
@@ -73,7 +64,6 @@ Future<void> scheduleDailyReminder(int hour) async {
     return;
   }
 
-  // 2. Отменяем прошлое напоминание с этим ID, ставим новое
   await _notif.cancel(0);
 
   final now = DateTime.now();
@@ -134,7 +124,6 @@ Future<void> updateStreak() async {
   }
 }
 
-/// Проверка и разблокировка ачивок. Вызывается при загрузке «Сегодня».
 Future<void> checkAchievements() async {
   final db = DatabaseHelper.instance;
   final tasks = await db.getTasks();
