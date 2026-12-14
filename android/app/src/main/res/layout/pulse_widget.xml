@@ -9,33 +9,30 @@
     android:gravity="center_vertical">
 
     <TextView
-        android:id="@+id/widget_title"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Часы"
-        android:textSize="12sp"
-        android:textStyle="bold"
-        android:textColor="#9D4EDD"
-        android:letterSpacing="0.2" />
-
-    <TextClock
         android:id="@+id/widget_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:format12Hour="HH:mm"
-        android:format24Hour="HH:mm"
+        android:text="00:00"
         android:textSize="42sp"
         android:textColor="#FFFFFF"
         android:fontFamily="sans-serif-light" />
 
+    <TextView
+        android:id="@+id/widget_date"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text=""
+        android:textSize="14sp"
+        android:textColor="#AAAAAA" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="#33FFFFFF"
-        android:layout_marginVertical="8dp" />
+        android:layout_marginVertical="8dp"
+        android:background="#33FFFFFF" />
 
     <TextView
-        android:id="@+id/widget_shift"
+        android:id="@+id/widget_next_shift"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="Завтра: —"
@@ -43,11 +40,12 @@
         android:textColor="#CCCCCC" />
 
     <TextView
-        android:id="@+id/widget_sleep"
+        android:id="@+id/widget_sleep_time"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
         android:text="Спать до: —"
         android:textSize="14sp"
-        android:textColor="#C77DFF"
-        android:layout_marginTop="4dp" />
+        android:textStyle="bold"
+        android:textColor="#C77DFF" />
 </LinearLayout>

@@ -66,9 +66,7 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )
     ''');
-
-    await db.insert('items', {'name': 'Пробка S', 'category': 'toy', 'subtype': 'plug', 'zone': 'anal', 'slot': 'worn', 'is_18plus': 1, 'attrs_json': 'size_cm:3.5,wear_max_h:4'});
-    await db.insert('items', {'name': 'Вода 2л', 'category': 'practice', 'subtype': 'water', 'zone': 'practice', 'slot': 'habit', 'is_18plus': 0});
+    
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -160,7 +158,7 @@ class DatabaseHelper {
     return updateTask(id, {'status': status});
   }
 
-  /// Продление носимого задания: +время, +награда, +штраф.
+  /// Продление носимого задания: +время, +награда, +штраф + обновление подписи.
   Future<void> extendTask(int id, int addSec, int addReward) async {
     final db = await database;
     await db.rawUpdate(
@@ -168,6 +166,28 @@ class DatabaseHelper {
           'reward = reward + ?, penalty = penalty + ? WHERE id = ?',
       [addSec, addReward, addReward, id],
     );
+
+    final rows = await db.query('tasks', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isNotEmpty) {
+      final m = rows.first;
+      final totalSec = (m['duration_sec'] as int?) ?? 0;
+      final category = (m['category'] ?? '').toString();
+      final title = (m['title'] ?? '').toString().toLowerCase();
+      final slot = (m['slot'] ?? '').toString();
+      final isBelt = category == 'chastity' ||
+          title.contains('пояс') ||
+          slot == 'background';
+
+      if (isBelt) {
+        final days = (totalSec / 86400).ceil();
+        await db.update(
+          'tasks',
+          {'subtitle': 'Носить $days д'},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+    }
   }
 
   /// Автопровал в конце дня.

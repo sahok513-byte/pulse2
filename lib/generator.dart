@@ -665,7 +665,7 @@ class TaskGenerator {
         .where((t) => t.status != 'done' && t.status != 'stopped'
         && t.slot != 'background' && t.kind != 'daily')
         .toList();
-    if (nonBackgroundActive.length >= maxConcurrent) return null;
+    final bool slotsFull = nonBackgroundActive.length >= maxConcurrent;
 
     final occupiedZones = <String>{};
     final occupiedSubtypes = <String>{};
@@ -673,6 +673,13 @@ class TaskGenerator {
 
     for (final t in activeTasks) {
       if (t.status == 'done' || t.status == 'stopped') continue;
+
+      // Фоновое задание (пояс верности и т.п.): запоминаем itemId,
+      // но НЕ занимаем зону и подтип — игрушки должны выпадать
+      if (t.slot == 'background') {
+        if (t.itemId != null) activeItemIds.add(t.itemId!);
+        continue;
+      }
 
       if (t.zone == 'anal' || t.zone == 'oral') {
         occupiedZones.add(t.zone);
@@ -694,7 +701,49 @@ class TaskGenerator {
 
     for (final entry in _templates.entries) {
       final category = entry.key;
-      if (disabledCategories[category] == true) continue;
+
+      // Маппинг под ключи из настроек
+      String disabledKey = category;
+      if (category.startsWith('dildo')) disabledKey = 'dildo';
+      if (category == 'clean_home') disabledKey = 'cleaning';
+      if (category == 'skincare') disabledKey = 'care';
+
+      if (disabledCategories[category] == true ||
+          disabledCategories[disabledKey] == true) {
+        continue;
+      }
+
+      // Уборка — не чаще одного раза в день и не дублируется, пока активна/выполнена сегодня
+      if (category == 'clean_home') {
+        final now = DateTime.now();
+        final hasCleaning = activeTasks.any((t) {
+          if (t.category != 'clean_home' && t.title.toLowerCase().contains('уборк')) {
+            return false;
+          }
+          final isCleaningTask = t.category == 'clean_home' ||
+              t.title.toLowerCase().contains('уборк');
+          if (!isCleaningTask) return false;
+
+          if (t.status == 'active' ||
+              t.status == 'planned' ||
+              t.status == 'paused') {
+            return true;
+          }
+          if (t.status == 'done') {
+            final ts = t.createdAt ?? t.startedAt;
+            if (ts != null) {
+              final d = DateTime.fromMillisecondsSinceEpoch(ts);
+              if (d.year == now.year &&
+                  d.month == now.month &&
+                  d.day == now.day) {
+                return true;
+              }
+            }
+          }
+          return false;
+        });
+        if (hasCleaning) continue;
+      }
 
       // Всё, кроме уборки, требует предмет из гардероба
       final needsItem = category != 'clean_home';
@@ -763,6 +812,7 @@ class TaskGenerator {
           }
         }
 
+        if (slotsFull && extendTarget == null) continue;
         available.add(_Candidate(
           template: tpl, category: category,
           item: matchedItem, extendTarget: extendTarget,

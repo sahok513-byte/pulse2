@@ -1,3 +1,4 @@
+import 'top_toast.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -14,10 +15,10 @@ import 'settings_screen.dart';
 import 'task_detail_screen.dart';
 import 'diary_screen.dart';
 import 'rewards_screen.dart';
-import 'stats_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
+import 'duration_format.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -61,7 +62,6 @@ class PulseApp extends StatelessWidget {
   }
 }
 
-/// Ворота: если PIN задан — сначала экран блокировки.
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
 
@@ -120,7 +120,6 @@ class _MainScreenState extends State<MainScreen> {
     const DiaryScreen(),
     const InventoryScreen(),
     const RewardsScreen(),
-    const StatsScreen(),
     const SettingsScreen(),
   ];
 
@@ -128,19 +127,50 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(child: _screens[_currentIndex]),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF16161A),
-        indicatorColor: const Color(0xFF9D4EDD).withValues(alpha: 0.3),
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Сегодня'),
-          NavigationDestination(icon: Icon(Icons.book_outlined), selectedIcon: Icon(Icons.book), label: 'Дневник'),
-          NavigationDestination(icon: Icon(Icons.checkroom_outlined), selectedIcon: Icon(Icons.checkroom), label: 'Гардероб'),
-          NavigationDestination(icon: Icon(Icons.redeem_outlined), selectedIcon: Icon(Icons.redeem), label: 'Награды'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Стата'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Настройки'),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: const Color(0xFF16161A),
+          indicatorColor: const Color(0xFF9D4EDD).withOpacity(0.3),
+          height: 66,
+          labelTextStyle: WidgetStateProperty.all(
+            const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
+          ),
+        ),
+        child: NavigationBar(
+          backgroundColor: const Color(0xFF16161A),
+          indicatorColor: const Color(0xFF9D4EDD).withOpacity(0.3),
+          selectedIndex: _currentIndex,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today),
+              label: 'Сегодня',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.book_outlined),
+              selectedIcon: Icon(Icons.book),
+              label: 'Дневник',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.checkroom_outlined),
+              selectedIcon: Icon(Icons.checkroom),
+              label: 'Гардероб',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.redeem_outlined),
+              selectedIcon: Icon(Icons.redeem),
+              label: 'Награды',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Настройки',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -160,6 +190,7 @@ class _TodayScreenState extends State<TodayScreen> {
   String? _error;
   final TaskGenerator _generator = TaskGenerator();
   Timer? _midnightTimer;
+  Timer? _uiTicker;
 
   bool _isWorkMode = false;
   String _workMode = 'base';
@@ -175,11 +206,15 @@ class _TodayScreenState extends State<TodayScreen> {
   void initState() {
     super.initState();
     _loadAll();
+    _uiTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
   void dispose() {
     _midnightTimer?.cancel();
+    _uiTicker?.cancel();
     super.dispose();
   }
 
@@ -191,8 +226,8 @@ class _TodayScreenState extends State<TodayScreen> {
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final lastDaily = prefs.getString('daily_date');
     if (lastDaily == todayStr) return;
-    final dailies = _generator.generateDailyTasks(
-        level: level, disabledCategories: disabled);
+    final dailies =
+    _generator.generateDailyTasks(level: level, disabledCategories: disabled);
     for (final d in dailies) {
       await DatabaseHelper.instance.addTask(d);
     }
@@ -212,15 +247,21 @@ class _TodayScreenState extends State<TodayScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      final disabledStr = prefs.getString('disabled_categories') ?? '';
       final disabled = <String, bool>{};
-      if (disabledStr.isNotEmpty) {
-        for (final k in disabledStr.split(',')) {
-          if (k.isNotEmpty) disabled[k] = true;
+      final disabledList = prefs.getStringList('disabled_task_types');
+      if (disabledList != null) {
+        for (final k in disabledList) {
+          disabled[k] = true;
+        }
+      } else {
+        final disabledStr = prefs.getString('disabled_categories') ?? '';
+        if (disabledStr.isNotEmpty) {
+          for (final k in disabledStr.split(',')) {
+            if (k.isNotEmpty) disabled[k] = true;
+          }
         }
       }
 
-      // 1. Автопровал вчерашних + автозачёт истёкших таймеров
       final now = DateTime.now();
       final startOfToday = DateTime(now.year, now.month, now.day);
       final failRes = await DatabaseHelper.instance.failOverdue(
@@ -228,8 +269,9 @@ class _TodayScreenState extends State<TodayScreen> {
       final failed = failRes['failed'] ?? 0;
       final autoDone = failRes['autoDone'] ?? 0;
 
-      // 2. Ежедневные задания
-      final level = prefs.getString('active_preset') ?? 'custom';
+      final level = prefs.getString('task_preset') ??
+          prefs.getString('active_preset') ??
+          'custom';
       await _ensureDailyTasks(prefs, level, disabled);
 
       final tasks = await DatabaseHelper.instance.getTasks();
@@ -254,7 +296,8 @@ class _TodayScreenState extends State<TodayScreen> {
           todayShift.shiftEnd != null) {
         final startParts = todayShift.shiftStart!.split(':');
         final endParts = todayShift.shiftEnd!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin =
+            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         final endMin = int.parse(endParts[0]) * 60 + int.parse(endParts[1]);
         final nowMin = now.hour * 60 + now.minute;
         if (endMin >= startMin) {
@@ -280,7 +323,8 @@ class _TodayScreenState extends State<TodayScreen> {
         final sleepHours = prefs.getInt('sleep_hours') ?? 8;
         final prepMin = prefs.getInt('prep_minutes') ?? 60;
         final startParts = tomorrowShift.shiftStart!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin =
+            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         var wake = startMin - prepMin;
         if (wake < 0) wake += 1440;
         var sleepMin = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
@@ -292,7 +336,6 @@ class _TodayScreenState extends State<TodayScreen> {
       await HomeWidget.saveWidgetData<String>('sleep_time', sleepTime);
       await HomeWidget.updateWidget(androidName: 'PulseWidget');
 
-      // Вечернее напоминание
       if (prefs.getBool('notif_enabled') ?? true) {
         await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
       }
@@ -316,10 +359,11 @@ class _TodayScreenState extends State<TodayScreen> {
         if (failed > 0 || autoDone > 0) {
           Future.delayed(Duration.zero, () {
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                  'Итоги ночи: провалено $failed, зачтено автоматически $autoDone'),
-            ));
+            showTopToast(
+              context,
+              'Итоги ночи: провалено $failed, зачтено автоматически $autoDone',
+              icon: Icons.nights_stay_outlined,
+            );
           });
         }
       }
@@ -344,10 +388,10 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       final until = DateFormat('HH:mm')
           .format(DateTime.fromMillisecondsSinceEpoch(freedomUntil));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-            Text('Свобода активна до $until — новые задания не выдаются')),
+      showTopToast(
+        context,
+        'Свобода активна до $until — новые задания не выдаются',
+        icon: Icons.nights_stay,
       );
       return;
     }
@@ -356,20 +400,14 @@ class _TodayScreenState extends State<TodayScreen> {
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final earnedToday =
-    await DatabaseHelper.instance.getPointsForDate(todayStr, excludeDaily: true);
-    if (earnedToday >= dailyLimit) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                'Дневной лимит баллов достигнут ($earnedToday/$dailyLimit). Продолжишь завтра.')),
-      );
-      return;
-    }
+    final earnedToday = await DatabaseHelper.instance
+        .getPointsForDate(todayStr, excludeDaily: true);
+    final bool limitReached = earnedToday >= dailyLimit;
 
     final forceRare = prefs.getBool('force_rare') ?? false;
-    final level = prefs.getString('active_preset') ?? 'custom';
+    final level = prefs.getString('task_preset') ??
+        prefs.getString('active_preset') ??
+        'custom';
 
     final result = _generator.generateTask(
       activeTasks: _tasks,
@@ -384,10 +422,20 @@ class _TodayScreenState extends State<TodayScreen> {
 
     if (result == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content:
-            Text('Нет доступных заданий (все слоты заняты или категории отключены)')),
+      showTopToast(
+        context,
+        'Нет доступных заданий (все слоты заняты или категории отключены)',
+        icon: Icons.block,
+      );
+      return;
+    }
+
+    if (result.extendTaskId == null && limitReached) {
+      if (!mounted) return;
+      showTopToast(
+        context,
+        'Дневной лимит баллов достигнут ($earnedToday/$dailyLimit). Продолжишь завтра.',
+        icon: Icons.star_outline,
       );
       return;
     }
@@ -400,8 +448,10 @@ class _TodayScreenState extends State<TodayScreen> {
       await DatabaseHelper.instance
           .extendTask(result.extendTaskId!, result.addSec, result.addReward);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message ?? 'Задание продлено')),
+        showTopToast(
+          context,
+          result.message ?? 'Задание продлено',
+          icon: Icons.all_inclusive,
         );
       }
     } else {
@@ -482,7 +532,7 @@ class _TodayScreenState extends State<TodayScreen> {
         onRefresh: _loadAll,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -492,9 +542,16 @@ class _TodayScreenState extends State<TodayScreen> {
                   const Text('Сегодня',
                       style: TextStyle(
                           fontSize: 28, fontWeight: FontWeight.bold)),
-                  Text(dateStr,
+                  Flexible(
+                    child: Text(
+                      dateStr,
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 14, color: Colors.grey)),
+                          fontSize: 14, color: Colors.grey),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 15),
@@ -516,7 +573,9 @@ class _TodayScreenState extends State<TodayScreen> {
                                 fontWeight: FontWeight.w300,
                                 letterSpacing: 1.5)),
                         Text(
-                          _isWorkMode ? 'На работе' : 'Свободное время',
+                          _isWorkMode
+                              ? 'На работе'
+                              : 'Свободное время',
                           style: TextStyle(
                             color: _isWorkMode
                                 ? Colors.orangeAccent
@@ -544,19 +603,32 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.6,
                 children: [
-                  _buildStatChip(Icons.star, '$_totalPoints', 'Баллы'),
-                  _buildStatChip(Icons.local_fire_department, '$_streak',
-                      'Стрик'),
-                  _buildStatChip(
+                  _buildStatCube(Icons.star, '$_totalPoints', 'Баллы',
+                      const Color(0xFFC77DFF)),
+                  _buildStatCube(
+                      Icons.local_fire_department,
+                      '$_streak',
+                      'Стрик',
+                      const Color(0xFFFF7A59)),
+                  _buildStatCube(
                       Icons.layers,
                       '${_tasks.where((t) => (t.status == 'planned' || t.status == 'active') && t.kind != 'daily').length}/$_maxConcurrent',
-                      'Активно'),
-                  _buildStatChip(
-                      Icons.inventory, '${_inventory.length}', 'Предметов'),
+                      'Активно',
+                      const Color(0xFF9D4EDD)),
+                  _buildStatCube(
+                      Icons.inventory,
+                      '${_inventory.length}',
+                      'Предметов',
+                      const Color(0xFFC77DFF)),
                 ],
               ),
               const SizedBox(height: 25),
@@ -587,20 +659,21 @@ class _TodayScreenState extends State<TodayScreen> {
                 const SizedBox(height: 10),
                 ..._tasks
                     .where((t) =>
-                (t.status == 'active' || t.status == 'paused') &&
+                (t.status == 'active' ||
+                    t.status == 'paused') &&
                     t.kind != 'daily')
                     .map((t) => _buildTaskCard(t)),
                 const SizedBox(height: 20),
               ],
-              if (_tasks.any(
-                      (t) => t.status == 'planned' && t.kind != 'daily')) ...[
+              if (_tasks.any((t) =>
+              t.status == 'planned' && t.kind != 'daily')) ...[
                 const Text('Запланировано',
                     style: TextStyle(
                         fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 ..._tasks
-                    .where(
-                        (t) => t.status == 'planned' && t.kind != 'daily')
+                    .where((t) =>
+                t.status == 'planned' && t.kind != 'daily')
                     .map((t) => _buildTaskCard(t)),
                 const SizedBox(height: 20),
               ],
@@ -632,29 +705,82 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildStatChip(IconData icon, String text, String label) {
+  Widget _buildStatCube(IconData icon, String value, String label, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF16161A),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Icon(icon, color: color, size: 24),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Icon(icon, color: const Color(0xFFC77DFF), size: 18),
-              const SizedBox(width: 5),
-              Text(text,
-                  style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold)),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(value,
+                      style: const TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(label,
+                    style: const TextStyle(fontSize: 13, color: Colors.grey)),
+              ),
             ],
           ),
-          const SizedBox(height: 3),
-          Text(label,
-              style: const TextStyle(fontSize: 11, color: Colors.grey)),
         ],
       ),
+    );
+  }
+
+  Widget _buildTaskTrailing(TaskItem task, bool isActive, bool isDone) {
+    if (isDone) {
+      return const Icon(Icons.check_circle, color: Colors.green, size: 28);
+    }
+    if (isActive && task.isTimed) {
+      final isPaused = task.status == 'paused';
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            isPaused ? Icons.pause_circle_outline : Icons.timer_outlined,
+            color: isPaused ? Colors.orangeAccent : const Color(0xFF9D4EDD),
+            size: 20,
+          ),
+          const SizedBox(height: 2),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 76),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                formatDurationRu(task.remaining, compact: true),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: isPaused
+                      ? Colors.orangeAccent
+                      : const Color(0xFFC77DFF),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Icon(
+      isActive ? Icons.play_circle : Icons.radio_button_unchecked,
+      color: isActive ? const Color(0xFF9D4EDD) : Colors.grey,
+      size: 28,
     );
   }
 
@@ -666,8 +792,8 @@ class _TodayScreenState extends State<TodayScreen> {
           (i) => i.id == task.itemId,
       orElse: () => InventoryItem(name: '', category: '', zone: ''),
     );
-    final hasPhoto = linkedItem.photoPath != null &&
-        File(linkedItem.photoPath!).existsSync();
+    final hasPhoto =
+        linkedItem.photoPath != null && File(linkedItem.photoPath!).existsSync();
 
     return GestureDetector(
       onTap: () => _openTaskDetail(task),
@@ -680,7 +806,7 @@ class _TodayScreenState extends State<TodayScreen> {
           border: isActive
               ? Border.all(color: const Color(0xFF9D4EDD), width: 1.5)
               : isDone
-              ? Border.all(color: Colors.green.withValues(alpha: 0.3))
+              ? Border.all(color: Colors.green.withOpacity(0.3))
               : null,
         ),
         child: Row(
@@ -713,8 +839,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(task.subtitle,
-                      style: const TextStyle(
-                          fontSize: 12, color: Colors.grey)),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
                   if (task.finisherText != null)
                     Text('→ ${task.finisherText}',
                         style: const TextStyle(
@@ -749,19 +874,7 @@ class _TodayScreenState extends State<TodayScreen> {
                 ],
               ),
             ),
-            Icon(
-              isDone
-                  ? Icons.check_circle
-                  : isActive
-                  ? Icons.play_circle
-                  : Icons.radio_button_unchecked,
-              color: isDone
-                  ? Colors.green
-                  : isActive
-                  ? const Color(0xFF9D4EDD)
-                  : Colors.grey,
-              size: 28,
-            ),
+            _buildTaskTrailing(task, isActive, isDone),
           ],
         ),
       ),

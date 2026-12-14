@@ -6,26 +6,81 @@ import 'package:intl/intl.dart';
 import 'database.dart';
 import 'models.dart';
 
-/// Инициализация уведомлений. Вызывается один раз в main().
+final FlutterLocalNotificationsPlugin _notif =
+FlutterLocalNotificationsPlugin();
+
+/// Инициализация уведомлений: таймзона + плагин.
+/// Разрешение здесь НЕ запрашиваем — иначе на Android 13+ диалог не покажется.
 Future<void> initNotifications() async {
   tzdata.initializeTimeZones();
-  final notif = FlutterLocalNotificationsPlugin();
-  await notif.initialize(const InitializationSettings(
-    android: AndroidInitializationSettings('@mipmap/ic_launcher'),
-  ));
-  await notif
-      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-      ?.requestNotificationsPermission();
+
+  // Ставим локальную таймзону по текущему смещению устройства.
+  // (Без пакета flutter_timezone — минимально достаточный fallback.)
+  try {
+    final offset = DateTime.now().timeZoneOffset;
+    final h = offset.inHours;
+    const map = {
+      -12: 'Pacific/Kwajalein',
+      -8: 'America/Los_Angeles',
+      -5: 'America/New_York',
+      -3: 'America/Sao_Paulo',
+      0: 'UTC',
+      1: 'Europe/Warsaw',
+      2: 'Europe/Kyiv',
+      3: 'Europe/Moscow',
+      4: 'Europe/Samara',
+      5: 'Asia/Yekaterinburg',
+      6: 'Asia/Omsk',
+      7: 'Asia/Novosibirsk',
+      8: 'Asia/Irkutsk',
+      9: 'Asia/Yakutsk',
+      10: 'Asia/Vladivostok',
+    };
+    final name = map[h] ?? 'UTC';
+    tz.setLocalLocation(tz.getLocation(name));
+  } catch (_) {
+    tz.setLocalLocation(tz.getLocation('UTC'));
+  }
+
+  try {
+    await _notif.initialize(
+      const InitializationSettings(
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+    );
+  } catch (_) {
+    // не блокируем запуск приложения, если плагин не поднялся
+  }
 }
 
 /// Ежедневное напоминание в заданный час (повторяется само).
+/// Вызывать можно из UI — здесь же покажется системный диалог разрешения,
+/// если его ещё нет.
 Future<void> scheduleDailyReminder(int hour) async {
-  final notif = FlutterLocalNotificationsPlugin();
-  await notif.cancelAll();
+  // 1. Проверяем/запрашиваем разрешение (Activity уже активна)
+  try {
+    final android = _notif.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      final enabled = await android.areNotificationsEnabled() ?? false;
+      if (!enabled) {
+        final granted =
+            await android.requestNotificationsPermission() ?? false;
+        if (!granted) return; // пользователь отказал — тихо выходим
+      }
+    }
+  } catch (_) {
+    return;
+  }
+
+  // 2. Отменяем прошлое напоминание с этим ID, ставим новое
+  await _notif.cancel(0);
+
   final now = DateTime.now();
-  var next = DateTime(now.year, now.month, now.day, hour);
+  var next = DateTime(now.year, now.month, now.day, hour, 0);
   if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
-  await notif.zonedSchedule(
+
+  await _notif.zonedSchedule(
     0,
     'Pulse',
     'Проверь задания: ночью невыполненные станут проваленными',
@@ -47,11 +102,10 @@ Future<void> scheduleDailyReminder(int hour) async {
 }
 
 Future<void> cancelNotifications() async {
-  await FlutterLocalNotificationsPlugin().cancelAll();
+  await _notif.cancelAll();
 }
 
 /// Стрик: день засчитывается, если выполнено хотя бы одно задание.
-/// Вызывается после каждого выполнения задания.
 Future<void> updateStreak() async {
   final prefs = await SharedPreferences.getInstance();
   final now = DateTime.now();
@@ -59,7 +113,8 @@ Future<void> updateStreak() async {
   final last = prefs.getString('streak_last_day');
   if (last == today) return;
 
-  final yesterday = DateFormat('yyyy-MM-dd').format(now.subtract(const Duration(days: 1)));
+  final yesterday =
+  DateFormat('yyyy-MM-dd').format(now.subtract(const Duration(days: 1)));
   int streak = prefs.getInt('streak_count') ?? 0;
   if (last == yesterday) {
     streak++;
@@ -69,7 +124,6 @@ Future<void> updateStreak() async {
   await prefs.setInt('streak_count', streak);
   await prefs.setString('streak_last_day', today);
 
-  // Бонус за каждую полную неделю стрика
   if (streak % 7 == 0) {
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: 0,

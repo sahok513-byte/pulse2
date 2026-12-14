@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
 
     <application
         android:label="Pulse"
@@ -20,10 +23,10 @@
             android:windowSoftInputMode="adjustResize">
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
-                android:resource="@style/NormalTheme"
-                />
+                android:resource="@style/NormalTheme" />
         </activity>
 
+        <!-- 1. Базовая: Пульс -->
         <activity-alias
             android:name=".AliasPulse"
             android:enabled="true"
@@ -37,6 +40,7 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 2. Скрытная: Заметки -->
         <activity-alias
             android:name=".AliasNotes"
             android:enabled="false"
@@ -50,6 +54,35 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 3. Нейтральная: Календарь -->
+        <activity-alias
+            android:name=".AliasCalendar"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Календарь"
+            android:icon="@android:drawable/ic_menu_my_calendar"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 4. Нейтральная: Утилиты -->
+        <activity-alias
+            android:name=".AliasUtilities"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Утилиты"
+            android:icon="@android:drawable/ic_menu_manage"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Виджет -->
         <receiver
             android:name=".PulseWidget"
             android:exported="true">
@@ -64,6 +97,7 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- Уведомления -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />

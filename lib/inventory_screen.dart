@@ -1,3 +1,4 @@
+import 'top_toast.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -861,11 +862,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     attrs: attrs,
                                   ),
                                 );
-                                ScaffoldMessenger.of(context)
-                                    .showSnackBar(
-                                  const SnackBar(
-                                      content: Text(
-                                          'Предмет добавлен в гардероб')),
+                                showTopToast(
+                                  context,
+                                  'Предмет добавлен в гардероб',
+                                  icon: Icons.checkroom,
                                 );
                                 Navigator.pop(context);
                                 _loadItems();
