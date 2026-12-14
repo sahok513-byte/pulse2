@@ -66,7 +66,7 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )
     ''');
-    
+
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -158,7 +158,7 @@ class DatabaseHelper {
     return updateTask(id, {'status': status});
   }
 
-  /// Продление носимого задания: +время, +награда, +штраф + обновление подписи.
+
   Future<void> extendTask(int id, int addSec, int addReward) async {
     final db = await database;
     await db.rawUpdate(
@@ -190,10 +190,6 @@ class DatabaseHelper {
     }
   }
 
-  /// Автопровал в конце дня.
-  /// planned, созданные до сегодняшнего дня → провал (полный штраф).
-  /// active/paused с истёкшим таймером → автозачёт (награда).
-  /// Переходящие через полночь (таймер ещё идёт) не трогаем.
   Future<Map<String, int>> failOverdue(int startOfTodayMs, int nowMs) async {
     final db = await database;
     int failed = 0;

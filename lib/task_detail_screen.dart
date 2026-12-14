@@ -629,7 +629,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 }
 
-// ПУЛЬСИРУЮЩИЙ РИТМОВОД
 class PacerScreen extends StatefulWidget {
   final int bpm;
   final int durationSec;
