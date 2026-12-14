@@ -1,8 +1,1 @@
-$xml = @'
-    <?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_notes_bg"/>
-    <foreground android:drawable="@drawable/ic_notes_fg"/>
-</adaptive-icon>
-    '@
-    [System.IO.File]::WriteAllText("C:\Users\samla\<папка_проекта>\android\app\src\main\res\mipmap-anydpi-v26\ic_launcher_notes.xml", $xml, (New-Object System.Text.UTF8Encoding($false)))
+<?xml version="1.0" encoding="utf-8"?><vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#FFC107" android:pathData="M0,0 L108,0 L108,92 L92,108 L0,108 Z"/><path android:fillColor="#FFA000" android:pathData="M108,92 L92,108 L92,92 Z"/><path android:fillColor="#FFFFFF" android:pathData="M24,22 L84,22 L84,86 L24,86 Z"/><path android:fillColor="#B0BEC5" android:pathData="M32,34 L76,34 L76,39 L32,39 Z M32,46 L76,46 L76,51 L32,51 Z M32,58 L76,58 L76,63 L32,63 Z M32,70 L58,70 L58,75 L32,75 Z"/></vector>

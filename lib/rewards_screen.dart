@@ -55,7 +55,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+            child: const Text('Отмена',
+                style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -67,23 +68,30 @@ class _RewardsScreenState extends State<RewardsScreen> {
           ),
         ],
       ),
-    ) ?? false;
+    ) ??
+        false;
   }
 
   void _snack(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<bool> _isAtWorkNow(SharedPreferences prefs) async {
     if (!(prefs.getBool('work_mode') ?? true)) return false;
     final now = DateTime.now();
-    final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final todayStr =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final shifts = await DatabaseHelper.instance.getSchedule();
     final shift = shifts.firstWhere(
           (s) => s.date == todayStr,
       orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
     );
-    if (shift.isDayOff || shift.shiftStart == null || shift.shiftEnd == null) return false;
+    if (shift.isDayOff ||
+        shift.shiftStart == null ||
+        shift.shiftEnd == null) {
+      return false;
+    }
     int toMin(String s) {
       final p = s.split(':');
       return int.parse(p[0]) * 60 + int.parse(p[1]);
@@ -97,7 +105,8 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   Future<void> _buyReroll() async {
     final tasks = await DatabaseHelper.instance.getTasks();
-    final planned = tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+    final planned =
+    tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
       _snack('Нет запланированных заданий для переброса');
       return;
@@ -116,7 +125,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final atWork = await _isAtWorkNow(prefs);
     final activeForGen = tasks.where((t) => t.id != target.id).toList();
 
-    final newTask = _generator.generateTask(
+    final result = _generator.generateTask(
       activeTasks: activeForGen,
       inventory: inventory,
       isWorkMode: atWork,
@@ -125,7 +134,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       disabledCategories: disabled,
       level: prefs.getString('active_preset') ?? 'custom',
     );
-    if (newTask == null) {
+    if (result == null) {
       _snack('Перебросить не получилось: нет доступных заданий');
       return;
     }
@@ -139,16 +148,24 @@ class _RewardsScreenState extends State<RewardsScreen> {
       taskId: 0, delta: -30, reason: 'spend_reroll',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    final m = newTask.toMap();
-    m.remove('id');
-    await DatabaseHelper.instance.updateTask(target.id!, m);
-    _snack('Задание заменено');
+
+    if (result.extendTaskId != null) {
+      await DatabaseHelper.instance
+          .extendTask(result.extendTaskId!, result.addSec, result.addReward);
+      _snack('Переброс превратился в продление: ${result.message}');
+    } else {
+      final m = result.newTask!.toMap();
+      m.remove('id');
+      await DatabaseHelper.instance.updateTask(target.id!, m);
+      _snack('Задание заменено');
+    }
     _load();
   }
 
   Future<void> _buySkip() async {
     final tasks = await DatabaseHelper.instance.getTasks();
-    final planned = tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+    final planned =
+    tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
       _snack('Нет запланированных заданий');
       return;
@@ -198,7 +215,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
     if (!await _confirm(label, price)) return;
 
     final prefs = await SharedPreferences.getInstance();
-    final until = DateTime.now().add(Duration(hours: hours)).millisecondsSinceEpoch;
+    final until = DateTime.now()
+        .add(Duration(hours: hours))
+        .millisecondsSinceEpoch;
     await prefs.setInt('freedom_until', until);
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: 0, delta: -price, reason: 'spend_freedom',
@@ -217,7 +236,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
           : ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          const Text('Награды', style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+          const Text('Награды',
+              style: TextStyle(
+                  fontSize: 28, fontWeight: FontWeight.bold)),
           const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(20),
@@ -227,11 +248,16 @@ class _RewardsScreenState extends State<RewardsScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.star, color: Color(0xFFC77DFF), size: 32),
+                const Icon(Icons.star,
+                    color: Color(0xFFC77DFF), size: 32),
                 const SizedBox(width: 12),
-                Text('$_points', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+                Text('$_points',
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.bold)),
                 const SizedBox(width: 8),
-                const Text('баллов', style: TextStyle(color: Colors.grey, fontSize: 16)),
+                const Text('баллов',
+                    style: TextStyle(
+                        color: Colors.grey, fontSize: 16)),
               ],
             ),
           ),
@@ -245,12 +271,14 @@ class _RewardsScreenState extends State<RewardsScreen> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.beach_access, color: Color(0xFFC77DFF)),
+                  const Icon(Icons.beach_access,
+                      color: Color(0xFFC77DFF)),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Свобода ещё ${_freedomLeft()} — новые задания не выдаются',
-                      style: const TextStyle(color: Color(0xFFC77DFF)),
+                      style:
+                      const TextStyle(color: Color(0xFFC77DFF)),
                     ),
                   ),
                 ],
@@ -264,16 +292,19 @@ class _RewardsScreenState extends State<RewardsScreen> {
           _buildRewardCard(Icons.auto_awesome, 'Редкое задание',
               'Следующее задание будет редким (×1.5 баллов)', 100, _buyRare),
           _buildRewardCard(Icons.nights_stay, 'Вечер свободы',
-              '12 часов без новых заданий', 150, () => _buyFreedom(12, 150, 'Вечер свободы')),
+              '12 часов без новых заданий', 150,
+                  () => _buyFreedom(12, 150, 'Вечер свободы')),
           _buildRewardCard(Icons.beach_access, 'День свободы',
-              '24 часа без новых заданий', 400, () => _buyFreedom(24, 400, 'День свободы')),
+              '24 часа без новых заданий', 400,
+                  () => _buyFreedom(24, 400, 'День свободы')),
           const SizedBox(height: 40),
         ],
       ),
     );
   }
 
-  Widget _buildRewardCard(IconData icon, String title, String desc, int price, Future<void> Function() onTap) {
+  Widget _buildRewardCard(IconData icon, String title, String desc,
+      int price, Future<void> Function() onTap) {
     final affordable = _points >= price;
     return GestureDetector(
       onTap: onTap,
@@ -284,38 +315,56 @@ class _RewardsScreenState extends State<RewardsScreen> {
           color: const Color(0xFF16161A),
           borderRadius: BorderRadius.circular(15),
           border: Border.all(
-            color: affordable ? const Color(0xFF9D4EDD).withValues(alpha: 0.5) : Colors.white.withValues(alpha: 0.05),
+            color: affordable
+                ? const Color(0xFF9D4EDD).withValues(alpha: 0.5)
+                : Colors.white.withValues(alpha: 0.05),
           ),
         ),
         child: Row(
           children: [
-            Icon(icon, color: affordable ? const Color(0xFFC77DFF) : Colors.grey, size: 28),
+            Icon(icon,
+                color: affordable ? const Color(0xFFC77DFF) : Colors.grey,
+                size: 28),
             const SizedBox(width: 15),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                  Text(title,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text(desc, style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text(desc,
+                      style: const TextStyle(
+                          color: Colors.grey, fontSize: 12)),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
-                color: affordable ? const Color(0xFF9D4EDD).withValues(alpha: 0.3) : Colors.white.withValues(alpha: 0.05),
+                color: affordable
+                    ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
+                    : Colors.white.withValues(alpha: 0.05),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.star, size: 14, color: affordable ? const Color(0xFFC77DFF) : Colors.grey),
+                  Icon(Icons.star,
+                      size: 14,
+                      color: affordable
+                          ? const Color(0xFFC77DFF)
+                          : Colors.grey),
                   const SizedBox(width: 4),
-                  Text('$price', style: TextStyle(
-                    color: affordable ? const Color(0xFFC77DFF) : Colors.grey,
-                    fontWeight: FontWeight.bold,
-                  )),
+                  Text('$price',
+                      style: TextStyle(
+                        color: affordable
+                            ? const Color(0xFFC77DFF)
+                            : Colors.grey,
+                        fontWeight: FontWeight.bold,
+                      )),
                 ],
               ),
             ),

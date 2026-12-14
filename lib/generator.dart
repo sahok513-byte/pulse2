@@ -1,6 +1,17 @@
 import 'dart:math';
 import 'models.dart';
 
+/// Результат генерации: новая задача ИЛИ продление существующей.
+class GenResult {
+  final TaskItem? newTask;
+  final int? extendTaskId;
+  final int addSec;
+  final int addReward;
+  final String? message;
+  const GenResult({this.newTask, this.extendTaskId,
+    this.addSec = 0, this.addReward = 0, this.message});
+}
+
 class TaskGenerator {
   final Random _random = Random();
 
@@ -38,6 +49,74 @@ class TaskGenerator {
     'costume_bunny': 'зайки',
     'costume_secretary': 'секретарши',
   };
+
+  // ---------- ГРУППЫ КОНФЛИКТОВ ----------
+
+  static const Set<String> _bottomGroup = {
+    'skirt', 'pants', 'jeans', 'shorts', 'leggings', 'capri',
+    'dress', 'sarafan', 'jumpsuit', 'tutu',
+  };
+  static const Set<String> _topGroup = {
+    'blouse', 'top', 'sweater', 'bodysuit',
+    'turtleneck', 'oversized_shirt', 'tunic',
+  };
+  static const Set<String> _outerGroup = {
+    'jacket', 'coat', 'cardigan', 'trench', 'puffer', 'fur_coat',
+  };
+  static const Set<String> _footwearGroup = {
+    'heels', 'boots', 'sneakers', 'sandals', 'home_shoes',
+    'ballerinas', 'booties', 'slippers',
+  };
+  static const Set<String> _braGroup = {
+    'bra_bralette', 'bra_pushup', 'bra_balconette', 'bra_sport', 'lingerie_set',
+  };
+  static const Set<String> _pantiesGroup = {
+    'panties_thong', 'panties_tanga', 'panties_brazilian', 'panties_shorts', 'lingerie_set',
+  };
+  static const Set<String> _hosieryGroup = {'stockings', 'tights', 'kneesocks'};
+  static const Set<String> _sleepGroup = {'nightgown', 'pajamas'};
+  static const Set<String> _fullOutfit = {'dress', 'sarafan', 'jumpsuit'};
+
+  static const Set<String> _costumeCats = {
+    'costume_maid', 'costume_catgirl', 'costume_nurse',
+    'costume_student', 'costume_bunny', 'costume_secretary',
+  };
+
+  // Носимые на время: повторный ролл по занятому предмету ПРОДЛЕВАЕТ задание
+  static const Set<String> _extendable = {
+    'plug', 'beads', 'chastity', 'collar', 'breast_forms', 'nipple_clamps',
+    'cuffs', 'blindfold', 'kegel_balls',
+    'tail_plug', 'vibrating_plug', 'inflatable_plug', 'jewel_plug', 'gag',
+  };
+
+  bool _conflicts(String category, Set<String> occupied) {
+    bool overlaps(Set<String> g) => occupied.any(g.contains);
+
+    if (_bottomGroup.contains(category) && overlaps(_bottomGroup)) return true;
+    if (_topGroup.contains(category) && overlaps(_topGroup)) return true;
+    if (_outerGroup.contains(category) && overlaps(_outerGroup)) return true;
+    if (_footwearGroup.contains(category) && overlaps(_footwearGroup)) return true;
+    if (_braGroup.contains(category) && overlaps(_braGroup)) return true;
+    if (_pantiesGroup.contains(category) && overlaps(_pantiesGroup)) return true;
+    if (_hosieryGroup.contains(category) && overlaps(_hosieryGroup)) return true;
+    if (_sleepGroup.contains(category) && overlaps(_sleepGroup)) return true;
+
+    if (_fullOutfit.contains(category)) {
+      if (overlaps(_topGroup) || overlaps(_bottomGroup)) return true;
+    } else if (_topGroup.contains(category) || _bottomGroup.contains(category)) {
+      if (overlaps(_fullOutfit)) return true;
+    }
+
+    if (_costumeCats.contains(category)) {
+      if (overlaps(_costumeCats) || overlaps(_topGroup) ||
+          overlaps(_bottomGroup) || overlaps(_fullOutfit)) return true;
+    }
+    if (overlaps(_costumeCats) &&
+        (_topGroup.contains(category) || _bottomGroup.contains(category) ||
+            _fullOutfit.contains(category))) return true;
+
+    return false;
+  }
 
   // ---------- ЕЖЕДНЕВНАЯ БАЗА ----------
 
@@ -123,6 +202,7 @@ class TaskGenerator {
   // ---------- РУЛЕТКА ----------
 
   final Map<String, List<Map<String, dynamic>>> _templates = {
+    // BDSM-аксессуары
     'nipple_clamps': [
       {'title': 'Зажимы для сосков', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '15'},
       {'title': 'Зажимы для сосков', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '30'},
@@ -147,6 +227,7 @@ class TaskGenerator {
       {'title': 'Манжеты', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 40, 'penalty': 40, 'intensity': 2, 'min': '60'},
     ],
 
+    // Обувь
     'heels': [
       {'title': 'Каблуки {height} см', 'subtitle': 'Ходить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'height': '5', 'min': '30'},
       {'title': 'Каблуки {height} см', 'subtitle': 'Ходить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'height': '10', 'min': '60'},
@@ -168,19 +249,19 @@ class TaskGenerator {
     'home_shoes': [
       {'title': 'Домашняя обувь', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 5, 'penalty': 5, 'intensity': 1, 'min': '120'},
     ],
+    'ballerinas': [
+      {'title': 'Балетки', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+      {'title': 'Балетки', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '480'},
+    ],
+    'booties': [
+      {'title': 'Ботильоны', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '120'},
+      {'title': 'Ботильоны', 'subtitle': 'Носить на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '60'},
+    ],
+    'slippers': [
+      {'title': 'Шлёпанцы', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 5, 'penalty': 5, 'intensity': 1, 'min': '120'},
+    ],
 
-    'stockings': [
-      {'title': 'Чулки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'den': '20', 'min': '60'},
-      {'title': 'Чулки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'den': '40', 'min': '180'},
-      {'title': 'Чулки {den} ден', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 3, 'den': '60', 'min': '480'},
-      {'title': 'Чулки {den} ден', 'subtitle': 'Носить под брюками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'den': '30', 'min': '240'},
-    ],
-    'tights': [
-      {'title': 'Колготки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'den': '20', 'min': '60'},
-      {'title': 'Колготки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'den': '40', 'min': '180'},
-      {'title': 'Колготки {den} ден', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 3, 'den': '60', 'min': '480'},
-      {'title': 'Колготки {den} ден', 'subtitle': 'Носить под брюками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'den': '30', 'min': '240'},
-    ],
+    // Одежда: низ
     'skirt': [
       {'title': 'Юбка ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'style': 'короткая', 'min': '60'},
       {'title': 'Юбка ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'style': 'длинная', 'min': '120'},
@@ -190,23 +271,39 @@ class TaskGenerator {
       {'title': 'Брюки/Штаны', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
       {'title': 'Брюки/Штаны', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '480'},
     ],
+    'jeans': [
+      {'title': 'Джинсы', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+      {'title': 'Джинсы', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '480'},
+      {'title': 'Джинсы', 'subtitle': 'Носить дома весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '480'},
+    ],
     'shorts': [
       {'title': 'Шорты', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '60'},
     ],
     'leggings': [
       {'title': 'Лосины/Леггинсы', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
     ],
-    'lingerie': [
-      {'title': 'Нижнее бельё', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1},
-      {'title': 'Нижнее бельё', 'subtitle': 'Носить дома', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2},
-      {'title': 'Нижнее бельё', 'subtitle': 'Комплект, носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1},
+    'capri': [
+      {'title': 'Капри', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
     ],
     'dress': [
       {'title': 'Платье ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'style': 'повседневное', 'min': '60'},
       {'title': 'Платье ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 2, 'style': 'вечернее', 'min': '120'},
       {'title': 'Платье ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'style': 'домашнее', 'min': '120'},
     ],
+    'sarafan': [
+      {'title': 'Сарафан', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '120'},
+      {'title': 'Сарафан', 'subtitle': 'Носить на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '60'},
+    ],
+    'jumpsuit': [
+      {'title': 'Комбинезон', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'min': '120'},
+      {'title': 'Комбинезон', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 2, 'min': '480'},
+    ],
+    'tutu': [
+      {'title': 'Пачка', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '60'},
+      {'title': 'Пачка', 'subtitle': 'Носить с чулками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '60', 'rare': true},
+    ],
 
+    // Одежда: верх
     'blouse': [
       {'title': 'Блузка/Рубашка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
     ],
@@ -219,7 +316,19 @@ class TaskGenerator {
     'bodysuit': [
       {'title': 'Боди', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '60'},
     ],
+    'turtleneck': [
+      {'title': 'Водолазка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '120'},
+      {'title': 'Водолазка', 'subtitle': 'Носить с ошейником под ней {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '240', 'rare': true},
+    ],
+    'oversized_shirt': [
+      {'title': 'Рубашка оверсайз', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '120'},
+      {'title': 'Рубашка оверсайз', 'subtitle': 'Как платье дома, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '120', 'rare': true},
+    ],
+    'tunic': [
+      {'title': 'Туника', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+    ],
 
+    // Верхняя одежда
     'jacket': [
       {'title': 'Куртка/Пиджак', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '120'},
     ],
@@ -229,7 +338,89 @@ class TaskGenerator {
     'cardigan': [
       {'title': 'Кардиган/Ветровка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '120'},
     ],
+    'trench': [
+      {'title': 'Тренч', 'subtitle': 'Носить на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '60'},
+    ],
+    'puffer': [
+      {'title': 'Пуховик', 'subtitle': 'Носить на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '60'},
+    ],
+    'fur_coat': [
+      {'title': 'Шуба/Дублёнка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '60'},
+    ],
 
+    // Нижнее бельё
+    'panties_thong': [
+      {'title': 'Стринги', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '480'},
+      {'title': 'Стринги', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '480'},
+    ],
+    'panties_tanga': [
+      {'title': 'Танга', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '480'},
+      {'title': 'Танга', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '480'},
+    ],
+    'panties_brazilian': [
+      {'title': 'Бразилиана', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '480'},
+      {'title': 'Бразилиана', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '480'},
+    ],
+    'panties_shorts': [
+      {'title': 'Шортики', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '480'},
+      {'title': 'Шортики', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '480'},
+    ],
+    'bra_bralette': [
+      {'title': 'Бралетт', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+      {'title': 'Бралетт', 'subtitle': 'Носить под одеждой на смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '480', 'rare': true},
+    ],
+    'bra_pushup': [
+      {'title': 'Пуш-ап', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+      {'title': 'Пуш-ап', 'subtitle': 'Носить под одеждой весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '480'},
+    ],
+    'bra_balconette': [
+      {'title': 'Балконет', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+    ],
+    'bra_sport': [
+      {'title': 'Спортивный бюстгальтер', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+    ],
+    'stockings': [
+      {'title': 'Чулки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'den': '20', 'min': '60'},
+      {'title': 'Чулки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'den': '40', 'min': '180'},
+      {'title': 'Чулки {den} ден', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 3, 'den': '60', 'min': '480'},
+      {'title': 'Чулки {den} ден', 'subtitle': 'Носить под брюками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'den': '30', 'min': '240'},
+    ],
+    'tights': [
+      {'title': 'Колготки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'den': '20', 'min': '60'},
+      {'title': 'Колготки {den} ден', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'den': '40', 'min': '180'},
+      {'title': 'Колготки {den} ден', 'subtitle': 'Носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 3, 'den': '60', 'min': '480'},
+      {'title': 'Колготки {den} ден', 'subtitle': 'Носить под брюками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'den': '30', 'min': '240'},
+    ],
+    'kneesocks': [
+      {'title': 'Гольфы', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '120'},
+      {'title': 'Гольфы', 'subtitle': 'Школьный образ, носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '240', 'rare': true},
+    ],
+    'garter_belt': [
+      {'title': 'Гартер-пояс', 'subtitle': 'Носить с чулками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '120'},
+      {'title': 'Гартер-пояс', 'subtitle': 'Полный комплект, носить смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 40, 'penalty': 40, 'intensity': 3, 'min': '480', 'rare': true},
+    ],
+    'lingerie_set': [
+      {'title': 'Комплект белья', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '480'},
+      {'title': 'Комплект белья', 'subtitle': 'Под одеждой на смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '480', 'rare': true},
+    ],
+
+    // Дом и сон
+    'nightgown': [
+      {'title': 'Ночная сорочка', 'subtitle': 'Вечер дома, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+      {'title': 'Ночная сорочка', 'subtitle': 'Спать в ней', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'h': '8'},
+    ],
+    'pajamas': [
+      {'title': 'Пижама', 'subtitle': 'Вечерний образ, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
+    ],
+    'robe': [
+      {'title': 'Халат', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '120'},
+    ],
+    'swimsuit': [
+      {'title': 'Купальник', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '60'},
+      {'title': 'Купальник', 'subtitle': 'Под одеждой на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '30', 'minLevel': 3, 'rare': true},
+    ],
+
+    // Аксессуары
     'glasses': [
       {'title': 'Очки', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '60'},
     ],
@@ -254,7 +445,7 @@ class TaskGenerator {
       {'title': 'Макияж', 'subtitle': 'Вечерний', 'zone': 'wearing', 'slot': 'outfit', 'reward': 45, 'penalty': 45, 'intensity': 3},
     ],
 
-    // КОСТЮМЫ
+    // Костюмы
     'costume_maid': [
       {'title': 'Костюм горничной', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'min': '60'},
       {'title': 'Горничная на прогулке', 'subtitle': 'Выйти в образе, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 50, 'penalty': 50, 'intensity': 3, 'min': '30', 'rare': true, 'minLevel': 3},
@@ -281,7 +472,7 @@ class TaskGenerator {
       {'title': 'Костюм секретарши', 'subtitle': 'Поработать за столом в образе, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '45'},
     ],
 
-    // ПРОГУЛКИ
+    // Прогулки
     'walk_plug': [
       {'title': 'Прогулка с пробкой', 'subtitle': 'Выйти на улицу на {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 45, 'penalty': 45, 'intensity': 2, 'h': '1', 'minLevel': 2},
       {'title': 'Прогулка с пробкой', 'subtitle': 'Долгая прогулка, {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 70, 'penalty': 70, 'intensity': 3, 'h': '2', 'minLevel': 3, 'rare': true},
@@ -305,32 +496,79 @@ class TaskGenerator {
       {'title': 'Прогулка с накладной грудью', 'subtitle': 'Под одеждой, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '30', 'minLevel': 3},
     ],
 
-    // УБОРКА (комбо-категория: предметы цепляются автоматически)
+    // Уборка (комбо: сама цепляет свободные костюм/каблуки/пробку)
     'clean_home': [
       {'title': 'Уборка', 'subtitle': 'Прибраться в квартире, {min} мин', 'zone': 'practice', 'slot': 'habit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '30'},
       {'title': 'Уборка', 'subtitle': 'Генеральная: пыль, полы, зеркало, {min} мин', 'zone': 'practice', 'slot': 'habit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '60'},
     ],
 
+    // Игрушки: пробки и анал
     'plug': [
       {'title': 'Пробка {size} см', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 15, 'penalty': 15, 'intensity': 1, 'size': '2.5', 'h': '1'},
       {'title': 'Пробка {size} см', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 30, 'penalty': 30, 'intensity': 2, 'size': '3.5', 'h': '2'},
       {'title': 'Пробка {size} см', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 60, 'penalty': 60, 'intensity': 3, 'size': '4.5', 'h': '4'},
       {'title': 'Пробка {size} см', 'subtitle': 'Носить на прогулке {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 45, 'penalty': 45, 'intensity': 2, 'size': '3.5', 'h': '3', 'rare': true},
     ],
+    'tail_plug': [
+      {'title': 'Пробка с хвостом ({tail})', 'subtitle': 'Носить дома {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '60', 'tail': 'лисий'},
+      {'title': 'Пробка с хвостом ({tail})', 'subtitle': 'Носить под юбкой {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 45, 'penalty': 45, 'intensity': 3, 'min': '120', 'rare': true},
+      {'title': 'Хвост на прогулке', 'subtitle': 'Под юбкой, {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 55, 'penalty': 55, 'intensity': 3, 'min': '30', 'minLevel': 3, 'rare': true},
+    ],
+    'vibrating_plug': [
+      {'title': 'Вибропробка', 'subtitle': 'Режим 1, носить {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '30', 'bpm': 20},
+      {'title': 'Вибропробка', 'subtitle': 'Режим 2, носить {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 40, 'penalty': 40, 'intensity': 3, 'min': '45', 'bpm': 40},
+      {'title': 'Вибропробка', 'subtitle': 'Режим 3, носить {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 60, 'penalty': 60, 'intensity': 3, 'min': '30', 'bpm': 60, 'rare': true},
+    ],
+    'inflatable_plug': [
+      {'title': 'Инфляционная пробка', 'subtitle': 'Накачать до {pumps}, носить {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 30, 'penalty': 30, 'intensity': 2, 'pumps': '2', 'min': '30'},
+      {'title': 'Инфляционная пробка', 'subtitle': 'Накачать до {pumps}, носить {min} мин', 'zone': 'anal', 'slot': 'worn', 'reward': 50, 'penalty': 50, 'intensity': 3, 'pumps': '3', 'min': '45', 'rare': true},
+    ],
+    'jewel_plug': [
+      {'title': 'Ювелирная пробка', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 25, 'penalty': 25, 'intensity': 2, 'h': '2'},
+      {'title': 'Ювелирная пробка', 'subtitle': 'Носить смену', 'zone': 'anal', 'slot': 'worn', 'reward': 45, 'penalty': 45, 'intensity': 3, 'h': '8', 'rare': true},
+    ],
     'beads': [
       {'title': 'Бусы', 'subtitle': 'Секции по предмету', 'zone': 'anal', 'slot': 'worn', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '5'},
       {'title': 'Бусы: полное погружение', 'subtitle': 'Все секции', 'zone': 'anal', 'slot': 'worn', 'reward': 10, 'penalty': 10, 'intensity': 2, 'min': '10', 'full': true},
+    ],
+    'kegel_balls': [
+      {'title': 'Шарики Кегеля', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 20, 'penalty': 20, 'intensity': 1, 'h': '2'},
+      {'title': 'Шарики Кегеля', 'subtitle': 'Носить весь день', 'zone': 'anal', 'slot': 'worn', 'reward': 40, 'penalty': 40, 'intensity': 2, 'h': '8', 'rare': true},
+    ],
+    'anal_douche': [
+      {'title': 'Подготовка', 'subtitle': 'Анальный душ, ритуал {min} мин', 'zone': 'practice', 'slot': 'habit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '15'},
     ],
     'dildo_anal': [
       {'title': 'Дилдо {length} см (анал)', 'subtitle': 'Медленно {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '5', 'bpm': 20, 'length': '13'},
       {'title': 'Дилдо {length} см (анал)', 'subtitle': 'Средне {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 40, 'penalty': 40, 'intensity': 2, 'min': '15', 'bpm': 40, 'length': '15'},
       {'title': 'Дилдо {length} см (анал)', 'subtitle': 'Быстро {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 60, 'penalty': 60, 'intensity': 3, 'min': '20', 'bpm': 60, 'length': '17'},
     ],
+    'prostate_massager': [
+      {'title': 'Стимулятор простаты', 'subtitle': 'Медленная сессия {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '10', 'bpm': 20},
+      {'title': 'Стимулятор простаты', 'subtitle': 'Сессия {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 45, 'penalty': 45, 'intensity': 3, 'min': '15', 'bpm': 40},
+    ],
+
+    // Игрушки: орал
     'dildo_oral': [
       {'title': 'Дилдо {length} см (орал)', 'subtitle': 'Медленно {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '5', 'bpm': 20, 'length': '13'},
       {'title': 'Дилдо {length} см (орал)', 'subtitle': 'Средне {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '10', 'bpm': 40, 'length': '15'},
       {'title': 'Дилдо {length} см (орал)', 'subtitle': 'Быстро {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 45, 'penalty': 45, 'intensity': 3, 'min': '15', 'bpm': 60, 'length': '17'},
     ],
+    'gag': [
+      {'title': 'Кляп', 'subtitle': 'Носить {min} мин', 'zone': 'oral', 'slot': 'worn', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '15'},
+      {'title': 'Кляп', 'subtitle': 'Носить {min} мин, молчание', 'zone': 'oral', 'slot': 'worn', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '30'},
+      {'title': 'Кляп', 'subtitle': 'Носить во время уборки, {min} мин', 'zone': 'oral', 'slot': 'worn', 'reward': 40, 'penalty': 40, 'intensity': 3, 'min': '30', 'rare': true},
+    ],
+    'masturbator': [
+      {'title': 'Мастурбатор', 'subtitle': 'Оральный тренинг, {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '10', 'bpm': 20},
+      {'title': 'Мастурбатор', 'subtitle': 'Тренинг, {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '15', 'bpm': 40},
+    ],
+    'strapon': [
+      {'title': 'Страпон', 'subtitle': 'Носить под одеждой {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '60'},
+      {'title': 'Страпон', 'subtitle': 'Тренировка орала, {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '10', 'bpm': 30},
+    ],
+
+    // Игрушки: вибро и фиксация
     'vibrator': [
       {'title': 'Вибратор', 'subtitle': 'Скорость 1, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '5'},
       {'title': 'Вибратор', 'subtitle': 'Скорость 2, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '10'},
@@ -346,6 +584,18 @@ class TaskGenerator {
       {'title': 'Мягкая фиксация', 'subtitle': '2 точки, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '10'},
       {'title': 'Мягкая фиксация', 'subtitle': '3 точки, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 50, 'penalty': 50, 'intensity': 3, 'min': '20'},
     ],
+    'spreader_bar': [
+      {'title': 'Спредер-бар', 'subtitle': 'Ходить по дому {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '15'},
+      {'title': 'Спредер-бар', 'subtitle': 'Лежать в фиксации {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 45, 'penalty': 45, 'intensity': 3, 'min': '20'},
+    ],
+    'paddle': [
+      {'title': 'Лопатка', 'subtitle': 'Сессия {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '10'},
+      {'title': 'Лопатка', 'subtitle': '{swats} шлепков перед сном', 'zone': 'active', 'slot': 'active', 'reward': 35, 'penalty': 35, 'intensity': 3, 'swats': '20', 'min': '10', 'rare': true},
+    ],
+    'pump': [
+      {'title': 'Помпа', 'subtitle': 'Сессия {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '10'},
+      {'title': 'Помпа', 'subtitle': 'Длинная сессия {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '20', 'rare': true},
+    ],
   };
 
   static const workModeAllowed = {
@@ -354,12 +604,51 @@ class TaskGenerator {
     'full': <String>{'wearing', 'practice', 'anal', 'oral', 'active'},
   };
 
-  static const Set<String> _costumeCats = {
-    'costume_maid', 'costume_catgirl', 'costume_nurse',
-    'costume_student', 'costume_bunny', 'costume_secretary',
-  };
+  /// Какие подтипы инвентаря подходят категории.
+  List<String> _subtypesOf(String category) {
+    if (category == 'walk_costume') return _costumeCats.toList();
+    if (category == 'walk_lingerie') return _pantiesGroup.toList();
+    const m = {
+      'plug': 'plug', 'beads': 'beads', 'dildo_anal': 'dildo', 'dildo_oral': 'dildo',
+      'vibrator': 'vibrator', 'chastity': 'chastity', 'restraint': 'rope',
+      'tail_plug': 'tail_plug', 'vibrating_plug': 'vibrating_plug',
+      'inflatable_plug': 'inflatable_plug', 'jewel_plug': 'jewel_plug',
+      'kegel_balls': 'kegel_balls', 'anal_douche': 'anal_douche',
+      'prostate_massager': 'prostate_massager', 'gag': 'gag',
+      'masturbator': 'masturbator', 'strapon': 'strapon',
+      'paddle': 'paddle', 'spreader_bar': 'spreader_bar', 'pump': 'pump',
+      'heels': 'heels', 'boots': 'boots', 'sneakers': 'sneakers',
+      'sandals': 'sandals', 'home_shoes': 'home_shoes',
+      'ballerinas': 'ballerinas', 'booties': 'booties', 'slippers': 'slippers',
+      'stockings': 'stockings', 'tights': 'tights', 'kneesocks': 'kneesocks',
+      'skirt': 'skirt', 'pants': 'pants', 'jeans': 'jeans', 'shorts': 'shorts',
+      'leggings': 'leggings', 'capri': 'capri', 'dress': 'dress',
+      'sarafan': 'sarafan', 'jumpsuit': 'jumpsuit', 'tutu': 'tutu',
+      'blouse': 'blouse', 'top': 'top', 'sweater': 'sweater', 'bodysuit': 'bodysuit',
+      'turtleneck': 'turtleneck', 'oversized_shirt': 'oversized_shirt', 'tunic': 'tunic',
+      'jacket': 'jacket', 'coat': 'coat', 'cardigan': 'cardigan',
+      'trench': 'trench', 'puffer': 'puffer', 'fur_coat': 'fur_coat',
+      'panties_thong': 'panties_thong', 'panties_tanga': 'panties_tanga',
+      'panties_brazilian': 'panties_brazilian', 'panties_shorts': 'panties_shorts',
+      'bra_bralette': 'bra_bralette', 'bra_pushup': 'bra_pushup',
+      'bra_balconette': 'bra_balconette', 'bra_sport': 'bra_sport',
+      'garter_belt': 'garter_belt', 'lingerie_set': 'lingerie_set',
+      'nightgown': 'nightgown', 'pajamas': 'pajamas', 'robe': 'robe', 'swimsuit': 'swimsuit',
+      'glasses': 'glasses', 'bag': 'bag', 'jewelry': 'jewelry', 'hat': 'hat',
+      'scarf': 'scarf', 'gloves': 'gloves', 'makeup': 'makeup',
+      'nipple_clamps': 'nipple_clamps', 'breast_forms': 'breast_forms',
+      'collar': 'collar', 'blindfold': 'blindfold', 'cuffs': 'cuffs',
+      'costume_maid': 'costume_maid', 'costume_catgirl': 'costume_catgirl',
+      'costume_nurse': 'costume_nurse', 'costume_student': 'costume_student',
+      'costume_bunny': 'costume_bunny', 'costume_secretary': 'costume_secretary',
+      'walk_plug': 'plug', 'walk_heels': 'heels', 'walk_skirt': 'skirt',
+      'walk_collar': 'collar', 'walk_breast_forms': 'breast_forms',
+    };
+    final s = m[category];
+    return s == null ? const [] : [s];
+  }
 
-  TaskItem? generateTask({
+  GenResult? generateTask({
     required List<TaskItem> activeTasks,
     required List<InventoryItem> inventory,
     required bool isWorkMode,
@@ -371,6 +660,7 @@ class TaskGenerator {
   }) {
     final tier = _tierOf(level);
 
+    // Слоты занимают только задания рулетки (не фон, не ежедневки)
     final nonBackgroundActive = activeTasks
         .where((t) => t.status != 'done' && t.status != 'stopped'
         && t.slot != 'background' && t.kind != 'daily')
@@ -400,13 +690,14 @@ class TaskGenerator {
       }
     }
 
-    final occupiedHasCostume = occupiedSubtypes.any((s) => s.startsWith('costume_'));
-
     final available = <_Candidate>[];
 
     for (final entry in _templates.entries) {
       final category = entry.key;
       if (disabledCategories[category] == true) continue;
+
+      // Всё, кроме уборки, требует предмет из гардероба
+      final needsItem = category != 'clean_home';
 
       for (final tpl in entry.value) {
         final zone = tpl['zone'] as String;
@@ -422,7 +713,7 @@ class TaskGenerator {
             final allowed = workModeAllowed[workMode] ?? const <String>{};
             var ok = allowed.contains(zone);
             if (!ok && workMode == 'base' && zone == 'anal' && slot == 'worn') {
-              ok = true;
+              ok = true; // пробка/бусы на работе в базовом режиме
             }
             if (!ok) continue;
           }
@@ -430,66 +721,52 @@ class TaskGenerator {
 
         if ((zone == 'anal' || zone == 'oral') && occupiedZones.contains(zone)) continue;
 
-        if (occupiedSubtypes.contains(category)) continue;
-
-        if (category == 'dress' && (occupiedSubtypes.contains('skirt') || occupiedSubtypes.contains('pants') || occupiedSubtypes.contains('shorts'))) continue;
-        if ((category == 'skirt' || category == 'pants' || category == 'shorts') && occupiedSubtypes.contains('dress')) continue;
-
-        if (category == 'tights' && occupiedSubtypes.contains('stockings')) continue;
-        if (category == 'stockings' && occupiedSubtypes.contains('tights')) continue;
-
-        if (category == 'blouse' || category == 'top' || category == 'sweater' || category == 'bodysuit') {
-          if (occupiedSubtypes.contains('dress')) continue;
-        }
-        if (category == 'dress') {
-          if (occupiedSubtypes.contains('blouse') || occupiedSubtypes.contains('top') || occupiedSubtypes.contains('sweater') || occupiedSubtypes.contains('bodysuit')) continue;
-        }
-
-        if (['jacket', 'coat', 'cardigan'].contains(category)) {
-          if (occupiedSubtypes.contains('jacket') || occupiedSubtypes.contains('coat') || occupiedSubtypes.contains('cardigan')) continue;
-        }
-
-        if (['heels', 'boots', 'sneakers', 'sandals', 'home_shoes'].contains(category)) {
-          if (occupiedSubtypes.contains('heels') || occupiedSubtypes.contains('boots') || occupiedSubtypes.contains('sneakers') || occupiedSubtypes.contains('sandals') || occupiedSubtypes.contains('home_shoes')) continue;
-        }
-
-        if (_costumeCats.contains(category)) {
-          if (occupiedHasCostume ||
-              occupiedSubtypes.contains('dress') ||
-              occupiedSubtypes.contains('skirt') ||
-              occupiedSubtypes.contains('pants') ||
-              occupiedSubtypes.contains('shorts') ||
-              occupiedSubtypes.contains('blouse') ||
-              occupiedSubtypes.contains('top') ||
-              occupiedSubtypes.contains('sweater') ||
-              occupiedSubtypes.contains('bodysuit')) continue;
-        }
-        if (occupiedHasCostume &&
-            (category == 'dress' || category == 'skirt' || category == 'pants' ||
-                category == 'shorts' || category == 'blouse' || category == 'top' ||
-                category == 'sweater' || category == 'bodysuit')) continue;
-
-        final needsItem = {
-          'plug', 'beads', 'dildo_anal', 'dildo_oral', 'vibrator', 'chastity', 'restraint',
-          'heels', 'boots', 'sneakers', 'sandals', 'home_shoes',
-          'stockings', 'tights', 'skirt', 'pants', 'shorts', 'leggings', 'lingerie', 'dress',
-          'blouse', 'top', 'sweater', 'bodysuit',
-          'jacket', 'coat', 'cardigan',
-          'glasses', 'bag', 'jewelry', 'hat', 'scarf', 'gloves', 'makeup',
-          'nipple_clamps', 'breast_forms', 'collar', 'blindfold', 'cuffs',
-          'costume_maid', 'costume_catgirl', 'costume_nurse', 'costume_student',
-          'costume_bunny', 'costume_secretary',
-          'walk_plug', 'walk_heels', 'walk_skirt', 'walk_costume', 'walk_lingerie',
-          'walk_collar', 'walk_breast_forms',
-        }.contains(category);
+        if (_conflicts(category, occupiedSubtypes)) continue;
 
         InventoryItem? matchedItem;
+        TaskItem? extendTarget;
+
         if (needsItem) {
-          matchedItem = _findMatchingItem(inventory, category, activeItemIds);
-          if (matchedItem == null) continue;
+          final subtypes = _subtypesOf(category);
+          if (subtypes.isEmpty) continue;
+
+          // 1. Ищем свободный предмет
+          for (final item in inventory) {
+            if (subtypes.contains(item.subtype) && !activeItemIds.contains(item.id)) {
+              matchedItem = item;
+              break;
+            }
+          }
+
+          // 2. Свободного нет, но предмет есть и занят активной задачей:
+          //    продлеваемое носимое → кандидат на ПРОДЛЕНИЕ
+          if (matchedItem == null) {
+            final anyExists = inventory.any((i) => subtypes.contains(i.subtype));
+            final hasDuration = tpl['min'] != null || tpl['h'] != null;
+            if (anyExists && hasDuration && _extendable.contains(category)) {
+              for (final t in activeTasks) {
+                if (t.status == 'done' || t.status == 'stopped') continue;
+                if (t.itemId == null) continue;
+                final it = inventory.firstWhere(
+                      (i) => i.id == t.itemId,
+                  orElse: () => InventoryItem(name: '', category: '', zone: ''),
+                );
+                if (subtypes.contains(it.subtype)) {
+                  extendTarget = t;
+                  break;
+                }
+              }
+              if (extendTarget == null) continue;
+            } else {
+              continue;
+            }
+          }
         }
 
-        available.add(_Candidate(template: tpl, category: category, item: matchedItem));
+        available.add(_Candidate(
+          template: tpl, category: category,
+          item: matchedItem, extendTarget: extendTarget,
+        ));
       }
     }
 
@@ -503,7 +780,7 @@ class TaskGenerator {
       if (rareOnes.isNotEmpty) pool = rareOnes;
     }
 
-    // Веса: уборка втрое реже обычных, недавние категории — ещё втрое реже
+    // Веса: уборка втрое реже, недавние категории — ещё втрое реже
     final weights = pool.map((c) {
       var w = c.category == 'clean_home' ? 0.35 : 1.0;
       if (_recentCategories.contains(c.category)) w *= 0.3;
@@ -524,17 +801,41 @@ class TaskGenerator {
     final tpl = selected.template;
     final item = selected.item;
 
+    // ---- ПРОДЛЕНИЕ: слот не тратится, время и награда растут ----
+    if (selected.extendTarget != null) {
+      int addSec = 0;
+      if (tpl['min'] != null) {
+        addSec = int.parse(tpl['min'].toString()) * 60;
+      } else if (tpl['h'] != null) {
+        addSec = int.parse(tpl['h'].toString()) * 3600;
+      }
+      if (addSec <= 0) return null;
+      final addReward = ((tpl['reward'] as int) * 0.5).round();
+      final timeStr = addSec >= 3600
+          ? '${addSec ~/ 3600} ч'
+          : '${addSec ~/ 60} мин';
+      return GenResult(
+        extendTaskId: selected.extendTarget!.id,
+        addSec: addSec,
+        addReward: addReward,
+        message: '${tpl['title']} — продление: +$timeStr, +$addReward ⭐',
+      );
+    }
+
+    // ---- Новая задача ----
     final vars = Map<String, dynamic>.from(tpl);
     final itemAttrs = item?.attrs ?? const <String, dynamic>{};
-    if (itemAttrs['diameter_cm'] != null) {
-      vars['size'] = itemAttrs['diameter_cm'];
-    }
-    if (itemAttrs['length_cm'] != null) {
-      vars['length'] = itemAttrs['length_cm'];
-    }
+    if (itemAttrs['diameter_cm'] != null) vars['size'] = itemAttrs['diameter_cm'];
+    if (itemAttrs['length_cm'] != null) vars['length'] = itemAttrs['length_cm'];
     if (itemAttrs['den'] != null &&
         (selected.category == 'stockings' || selected.category == 'tights')) {
       vars['den'] = itemAttrs['den'];
+    }
+    if (itemAttrs['tail'] != null && selected.category == 'tail_plug') {
+      vars['tail'] = itemAttrs['tail'];
+    }
+    if (itemAttrs['pumps'] != null && selected.category == 'inflatable_plug') {
+      vars['pumps'] = itemAttrs['pumps'];
     }
 
     String title = vars['title'] as String;
@@ -568,10 +869,9 @@ class TaskGenerator {
     }
 
     int intensityVal = tpl['intensity'] as int;
-
     String? hint = _hintFor(selected.category, tier);
 
-    // БУСЫ: секции из предмета
+    // БУСЫ: количество секций берём из предмета
     if (selected.category == 'beads') {
       final maxSections = int.tryParse('${item?.attrs['sections'] ?? ''}') ?? 4;
       final isFull = tpl['full'] == true;
@@ -590,7 +890,7 @@ class TaskGenerator {
       durationSec = holdMin * 60;
     }
 
-    // КОМБО УБОРКИ: цепляем свободные костюм / каблуки / пробку
+    // КОМБО УБОРКИ: цепляем свободный костюм / каблуки / пробку
     InventoryItem? resultItem = item;
     if (selected.category == 'clean_home') {
       InventoryItem? costume;
@@ -611,7 +911,8 @@ class TaskGenerator {
       }
       InventoryItem? heels;
       for (final i in inventory) {
-        if (i.subtype == 'heels' && !activeItemIds.contains(i.id) && !occupiedSubtypes.contains('heels')) {
+        if (i.subtype == 'heels' && !activeItemIds.contains(i.id) &&
+            !occupiedSubtypes.contains('heels')) {
           heels = i;
           break;
         }
@@ -650,59 +951,19 @@ class TaskGenerator {
       }
     }
 
-    return TaskItem(
-      title: title, subtitle: subtitle, zone: tpl['zone'] as String,
-      slot: tpl['slot'] as String, status: 'planned',
-      reward: reward, penalty: penalty,
-      intensity: intensityVal,
-      itemId: resultItem?.id, durationSec: durationSec,
-      bpm: tpl['bpm'] as int?, finisherText: finisherText,
-      kind: 'normal',
-      hint: hint,
-      category: selected.category,
+    return GenResult(
+      newTask: TaskItem(
+        title: title, subtitle: subtitle, zone: tpl['zone'] as String,
+        slot: tpl['slot'] as String, status: 'planned',
+        reward: reward, penalty: penalty,
+        intensity: intensityVal,
+        itemId: resultItem?.id, durationSec: durationSec,
+        bpm: tpl['bpm'] as int?, finisherText: finisherText,
+        kind: 'normal',
+        hint: hint,
+        category: selected.category,
+      ),
     );
-  }
-
-  InventoryItem? _findMatchingItem(List<InventoryItem> inventory, String category, Set<int> activeItemIds) {
-    if (category == 'walk_costume') {
-      for (final item in inventory) {
-        if (item.subtype.startsWith('costume_') && !activeItemIds.contains(item.id)) {
-          return item;
-        }
-      }
-      return null;
-    }
-
-    final subtypeMap = {
-      'plug': 'plug', 'beads': 'beads', 'dildo_anal': 'dildo', 'dildo_oral': 'dildo',
-      'vibrator': 'vibrator', 'chastity': 'chastity', 'restraint': 'rope',
-      'heels': 'heels', 'boots': 'boots', 'sneakers': 'sneakers', 'sandals': 'sandals', 'home_shoes': 'home_shoes',
-      'stockings': 'stockings', 'tights': 'tights', 'skirt': 'skirt', 'pants': 'pants', 'shorts': 'shorts', 'leggings': 'leggings',
-      'lingerie': 'lingerie', 'dress': 'dress',
-      'blouse': 'blouse', 'top': 'top', 'sweater': 'sweater', 'bodysuit': 'bodysuit',
-      'jacket': 'jacket', 'coat': 'coat', 'cardigan': 'cardigan',
-      'glasses': 'glasses', 'bag': 'bag', 'jewelry': 'jewelry', 'hat': 'hat', 'scarf': 'scarf', 'gloves': 'gloves',
-      'makeup': 'makeup',
-      'nipple_clamps': 'nipple_clamps',
-      'breast_forms': 'breast_forms',
-      'collar': 'collar',
-      'blindfold': 'blindfold',
-      'cuffs': 'cuffs',
-      'costume_maid': 'costume_maid', 'costume_catgirl': 'costume_catgirl',
-      'costume_nurse': 'costume_nurse', 'costume_student': 'costume_student',
-      'costume_bunny': 'costume_bunny', 'costume_secretary': 'costume_secretary',
-      'walk_plug': 'plug', 'walk_heels': 'heels', 'walk_skirt': 'skirt',
-      'walk_lingerie': 'lingerie', 'walk_collar': 'collar', 'walk_breast_forms': 'breast_forms',
-    };
-    final subtype = subtypeMap[category];
-    if (subtype == null) return null;
-
-    for (final item in inventory) {
-      if (item.subtype == subtype && !activeItemIds.contains(item.id)) {
-        return item;
-      }
-    }
-    return null;
   }
 
   // ---------- ПОДСКАЗКИ ПО УРОВНЯМ ----------
@@ -718,12 +979,44 @@ class TaskGenerator {
           'Удобнее вводить лёжа на боку, колени подогнуты. После снятия — подмыться тёплой водой.',
           'Перед долгим ношением убедись, что сможешь снять в любом туалете. И возьми влажные салфетки.',
         );
+      case 'tail_plug':
+        return pick(
+          'Хвост — та же пробка: смазка, медленно, на выдохе. Хвост пока только дома.',
+          'Хвост под юбкой незаметен — проверь посадку перед выходом из комнаты.',
+          'Хвост на прогулке — твой секрет. Юбка длиннее, шаг обычный.',
+        );
+      case 'vibrating_plug':
+        return pick(
+          'Начни с первого режима. Смазка — обязательно.',
+          'Режим переключается в любой момент. Держи паузы на грани.',
+          'Третий режим — для смелых. Ритмовод держит темп, дыши в такт.',
+        );
+      case 'inflatable_plug':
+        return pick(
+          'Накачивай по одной груше за раз. Дискомфорт — стоп, страви воздух.',
+          'Груша рядом всегда: сдуть можно за секунду. Так безопаснее.',
+          'Полная накачка — только с тренированной базой. Страви немного на грани.',
+        );
+      case 'jewel_plug':
+        return pick(
+          'Металл скользкий только со смазкой, а ощущается плотнее силикона. Начни с часа.',
+          'Металл холодный — согрей в руках перед вводом.',
+          'Розочка на смену — твой скрытый ритуал. Никто не знает, кроме тебя.',
+        );
       case 'beads':
         return pick(
           'Вводи по одной секции за раз, без спешки. Смазки много не бывает.',
           'Держи за основание и двигай медленно. Контроль — всегда за тобой.',
           'Полное погружение — только с тренированной базой. Разминка меньшим числом секций обязательна.',
         );
+      case 'kegel_balls':
+        return pick(
+          'Начни с часа. Шарики внутри — мышцы сами держат их.',
+          'Тренировка в движении: ходьба усиливает эффект.',
+          'Весь день с шариками — к вечеру мышцы узнают новое.',
+        );
+      case 'anal_douche':
+        return 'Тёплая вода, не горячая. Ритуал перед анальными заданиями — 15 минут.';
       case 'chastity':
         return pick(
           'Первый день — самый тяжёлый. Больше воды, меньше суеты, отвлеки себя делами.',
@@ -736,23 +1029,41 @@ class TaskGenerator {
           'Шаг короче, колени мягче, бёдра ведут движение — походка женственнее.',
           'На улице смотри на горизонт, не на ноги. Уверенность — половина образа.',
         );
+      case 'ballerinas':
+        return 'Балетки — тренировка перед каблуками: та же посадка, но плоская подошва.';
+      case 'booties':
+        return 'Ботильоны устойчивее каблуков: каблук толстый, голенище держит ногу.';
       case 'makeup':
         return pick(
           'Тушь и блеск для губ — уже образ. Ошиблась — ватная палочка с кремом.',
           'Тени в тон глаз, для дня — нейтральная помада. Вечером — стрелки.',
           'Вечерний макияж строится на одном акценте: либо глаза, либо губы — не оба сразу.',
         );
-      case 'lingerie':
+      case 'panties_thong':
+      case 'panties_tanga':
+      case 'panties_brazilian':
+      case 'panties_shorts':
         return pick(
-          'Комплект по размеру — половина комфорта. Лямки не должны врезаться.',
+          'Размер важнее модели: впивается — возьми больше. Ткань — дышащая.',
           'Бельё под одеждой — твой секрет. Он добавляет походке лёгкости весь день.',
-          'Под облегающее платье — бесшовное. Под открытое — то, что красиво видно.',
+          'Весь день в белье — к вечеру оно станет частью тебя.',
         );
-      case 'collar':
+      case 'bra_bralette':
+      case 'bra_pushup':
+      case 'bra_balconette':
+      case 'bra_sport':
         return pick(
-          'Между шеей и ошейником должен проходить палец. Проверь сразу.',
-          'Ошейник под одеждой — твой скрытый ритуал. Никто не знает, кроме тебя.',
-          'На прогулке застёгивай плотно, но проверяй натяжение каждый час.',
+          'Паралон мягче косточек для старта. Застёжка спереди — проще.',
+          'Лямки не должны врезаться: отрегулируй сразу.',
+          'Пуш-ап весь день — снимай дома и давай коже отдохнуть.',
+        );
+      case 'lingerie_set':
+        return 'Комплект — маленький ритуал: надеваешь целиком, и день уже другой.';
+      case 'garter_belt':
+        return pick(
+          'Пояс надевается первым, чулки крепятся последними. Зажимы — вперёд.',
+          'Проверь зажимы перед выходом: расстегнутый — стрелка на чулке.',
+          'Полный комплект на смену — твой самый красивый секрет.',
         );
       case 'stockings':
       case 'tights':
@@ -761,17 +1072,54 @@ class TaskGenerator {
           'Чулки крепятся к поясу или силиконовой полоске — проверь до выхода.',
           'Под брюками достаточно «невидимых» — стрелки на чулках оставь для юбки.',
         );
+      case 'kneesocks':
+        return 'Гольфы + юбка = школьный образ. Резинка не должна врезаться.';
+      case 'nightgown':
+      case 'pajamas':
+        return 'Ночной образ начинается с вечера: переоделась — и режим сна включился.';
+      case 'robe':
+        return 'Халат — домашний дресс-код: завязан пояс, волосы собраны.';
+      case 'swimsuit':
+        return pick(
+          'Дома — как топ. Проверь посадку заранее.',
+          'Под одеждой купальник почти не чувствуется — в этом и кайф.',
+          'Купальник под одеждой на прогулке — смелый секрет. Куртка сверху.',
+        );
       case 'dildo_anal':
         return pick(
           'Смазка, медленно, дыхание. Твой ритм — твой темп.',
           'Расслабление — главное. Напряжение — враг глубины.',
           'Ритмовод держит темп. Дыши в такт — и тело подстроится.',
         );
+      case 'prostate_massager':
+        return pick(
+          'Изогнутая форма сама найдёт точку. Медленно и со смазкой.',
+          'Сессия — без спешки: эффект нарастает волнами.',
+          'Дыши глубже и не торопись — так сессия работает в полную силу.',
+        );
       case 'dildo_oral':
         return pick(
           'Глубина не важна, аккуратность — да. Дыши носом.',
           'Темп задаёт ритмовод. Губы сомкнуты, зубы спрятаны.',
           'Слюна — лучшая смазка. Не спеши: ниже темп — выше контроль.',
+        );
+      case 'gag':
+        return pick(
+          'Первый раз — 5–10 минут. Дыши носом, это главное.',
+          'Слюни — норма. Полотенце рядом.',
+          'Кляп во время уборки — двойное погружение в роль.',
+        );
+      case 'masturbator':
+        return pick(
+          'Смазка внутрь — обязательно. Темп медленный.',
+          'Ритмовод задаёт темп — держи губы сомкнутыми.',
+          'Тренинг с ритмоводом — как тренажёр: темп выше, контроль крепче.',
+        );
+      case 'strapon':
+        return pick(
+          'Под одеждой — твой секрет. Трусики-шлейка держат плотно.',
+          'Ношение меняет походку — бёдра шире, шаг увереннее.',
+          'Тренировка орала на страпоне — вершина тренинга. Ритмовод в помощь.',
         );
       case 'vibrator':
         return pick(
@@ -793,6 +1141,26 @@ class TaskGenerator {
         );
       case 'restraint':
         return 'Фиксация — всегда с быстрым выходом рядом. Проверь до старта.';
+      case 'spreader_bar':
+        return 'Спредер меняет центр тяжести: шаги маленькие, у опоры — держись.';
+      case 'paddle':
+        return pick(
+          'Начни с лёгких касаний. Разогрев — обязательно.',
+          'Сессия — по нарастающей: от лёгких к ощутимым.',
+          'Шлепки перед сном — ритуал завершения дня. Считай вслух.',
+        );
+      case 'pump':
+        return pick(
+          'Вакуум нарастает медленно. Дискомфорт — страви сразу.',
+          'Сессия короткая: пара минут под вакуумом, пауза, повтор.',
+          'Длинная сессия — только если кожа спокойно переносит. Паузы обязательны.',
+        );
+      case 'collar':
+        return pick(
+          'Между шеей и ошейником должен проходить палец. Проверь сразу.',
+          'Ошейник под одеждой — твой скрытый ритуал. Никто не знает, кроме тебя.',
+          'На прогулке застёгивай плотно, но проверяй натяжение каждый час.',
+        );
       case 'blindfold':
         return 'Повязка обостряет слух и осязание. Двигайся медленно.';
       case 'cuffs':
@@ -829,6 +1197,16 @@ class TaskGenerator {
         return 'Зайка — самый смелый из костюмов. Дома — идеально, на улицу — с плащом сверху.';
       case 'costume_secretary':
         return 'Секретарша — осанка и собранность. Сядь за стол прямо, ноги вместе.';
+      case 'jeans':
+        return 'Джинсы женского кроя сидят иначе: выше талия, уже штанины. Проверь посадку сидя.';
+      case 'turtleneck':
+        return 'Водолазка подчёркивает силуэт — осанка решает всё.';
+      case 'sarafan':
+        return 'Сарафан — летний образ: бретельки отрегулируй заранее.';
+      case 'jumpsuit':
+        return 'Комбинезон — цельный образ, но в туалет ходить дольше. Планируй.';
+      case 'tutu':
+        return 'Пачка добавляет объём — юбка живёт своей жизнью при каждом шаге.';
       default:
         return null;
     }
@@ -839,5 +1217,7 @@ class _Candidate {
   final Map<String, dynamic> template;
   final String category;
   final InventoryItem? item;
-  _Candidate({required this.template, required this.category, this.item});
+  final TaskItem? extendTarget; // если предмет занят — продлеваем это задание
+  _Candidate({required this.template, required this.category,
+    this.item, this.extendTarget});
 }
