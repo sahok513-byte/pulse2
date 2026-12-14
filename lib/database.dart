@@ -66,9 +66,7 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )
     ''');
-
-    await db.insert('items', {'name': 'Пробка S', 'category': 'toy', 'subtype': 'plug', 'zone': 'anal', 'slot': 'worn', 'is_18plus': 1, 'attrs_json': 'size_cm:3.5,wear_max_h:4'});
-    await db.insert('items', {'name': 'Вода 2л', 'category': 'practice', 'subtype': 'water', 'zone': 'practice', 'slot': 'habit', 'is_18plus': 0});
+    
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -154,6 +152,10 @@ class DatabaseHelper {
   Future<int> updateTask(int id, Map<String, dynamic> data) async {
     final db = await database;
     return await db.update('tasks', data, where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<int> updateTaskStatus(int id, String status) async {
+    return updateTask(id, {'status': status});
   }
 
   /// Продление носимого задания: +время, +награда, +штраф + обновление подписи.

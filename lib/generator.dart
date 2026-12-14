@@ -665,7 +665,7 @@ class TaskGenerator {
         .where((t) => t.status != 'done' && t.status != 'stopped'
         && t.slot != 'background' && t.kind != 'daily')
         .toList();
-    if (nonBackgroundActive.length >= maxConcurrent) return null;
+    final bool slotsFull = nonBackgroundActive.length >= maxConcurrent;
 
     final occupiedZones = <String>{};
     final occupiedSubtypes = <String>{};
@@ -812,6 +812,7 @@ class TaskGenerator {
           }
         }
 
+        if (slotsFull && extendTarget == null) continue;
         available.add(_Candidate(
           template: tpl, category: category,
           item: matchedItem, extendTarget: extendTarget,

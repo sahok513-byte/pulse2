@@ -1,3 +1,4 @@
+import 'top_toast.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -238,6 +239,7 @@ class _TodayScreenState extends State<TodayScreen> {
     });
   }
 
+
   Future<void> _loadAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -358,10 +360,11 @@ class _TodayScreenState extends State<TodayScreen> {
         if (failed > 0 || autoDone > 0) {
           Future.delayed(Duration.zero, () {
             if (!mounted) return;
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text(
-                  'Итоги ночи: провалено $failed, зачтено автоматически $autoDone'),
-            ));
+            showTopToast(
+              context,
+              'Итоги ночи: провалено $failed, зачтено автоматически $autoDone',
+              icon: Icons.nights_stay_outlined,
+            );
           });
         }
       }
@@ -386,10 +389,10 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       final until = DateFormat('HH:mm')
           .format(DateTime.fromMillisecondsSinceEpoch(freedomUntil));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content:
-            Text('Свобода активна до $until — новые задания не выдаются')),
+      showTopToast(
+        context,
+        'Свобода активна до $until — новые задания не выдаются',
+        icon: Icons.nights_stay,
       );
       return;
     }
@@ -400,15 +403,7 @@ class _TodayScreenState extends State<TodayScreen> {
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final earnedToday = await DatabaseHelper.instance
         .getPointsForDate(todayStr, excludeDaily: true);
-    if (earnedToday >= dailyLimit) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(
-                'Дневной лимит баллов достигнут ($earnedToday/$dailyLimit). Продолжишь завтра.')),
-      );
-      return;
-    }
+    final bool limitReached = earnedToday >= dailyLimit;
 
     final forceRare = prefs.getBool('force_rare') ?? false;
     final level = prefs.getString('task_preset') ??
@@ -428,10 +423,21 @@ class _TodayScreenState extends State<TodayScreen> {
 
     if (result == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text(
-                'Нет доступных заданий (все слоты заняты или категории отключены)')),
+      showTopToast(
+        context,
+        'Нет доступных заданий (все слоты заняты или категории отключены)',
+        icon: Icons.block,
+      );
+      return;
+    }
+
+    // 👇 ВСТАВИТЬ СЮДА
+    if (result.extendTaskId == null && limitReached) {
+      if (!mounted) return;
+      showTopToast(
+        context,
+        'Дневной лимит баллов достигнут ($earnedToday/$dailyLimit). Продолжишь завтра.',
+        icon: Icons.star_outline,
       );
       return;
     }
@@ -444,8 +450,10 @@ class _TodayScreenState extends State<TodayScreen> {
       await DatabaseHelper.instance
           .extendTask(result.extendTaskId!, result.addSec, result.addReward);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result.message ?? 'Задание продлено')),
+        showTopToast(
+          context,
+          result.message ?? 'Задание продлено',
+          icon: Icons.all_inclusive,
         );
       }
     } else {
@@ -536,9 +544,16 @@ class _TodayScreenState extends State<TodayScreen> {
                   const Text('Сегодня',
                       style: TextStyle(
                           fontSize: 28, fontWeight: FontWeight.bold)),
-                  Text(dateStr,
+                  Flexible(
+                    child: Text(
+                      dateStr,
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          fontSize: 14, color: Colors.grey)),
+                          fontSize: 14, color: Colors.grey),
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: 15),
@@ -612,8 +627,11 @@ class _TodayScreenState extends State<TodayScreen> {
                       '${_tasks.where((t) => (t.status == 'planned' || t.status == 'active') && t.kind != 'daily').length}/$_maxConcurrent',
                       'Активно',
                       const Color(0xFF9D4EDD)),
-                  _buildStatCube(Icons.inventory, '${_inventory.length}',
-                      'Предметов', const Color(0xFFC77DFF)),
+                  _buildStatCube(
+                      Icons.inventory,
+                      '${_inventory.length}',
+                      'Предметов',
+                      const Color(0xFFC77DFF)),
                 ],
               ),
               const SizedBox(height: 25),
@@ -730,8 +748,8 @@ class _TodayScreenState extends State<TodayScreen> {
           (i) => i.id == task.itemId,
       orElse: () => InventoryItem(name: '', category: '', zone: ''),
     );
-    final hasPhoto = linkedItem.photoPath != null &&
-        File(linkedItem.photoPath!).existsSync();
+    final hasPhoto =
+        linkedItem.photoPath != null && File(linkedItem.photoPath!).existsSync();
 
     return GestureDetector(
       onTap: () => _openTaskDetail(task),

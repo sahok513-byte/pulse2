@@ -1,38 +1,50 @@
 package com.example.samla
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.widget.RemoteViews
 
 class PulseWidget : AppWidgetProvider() {
-
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+    override fun onUpdate(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetIds: IntArray
+    ) {
         for (appWidgetId in appWidgetIds) {
-            updateAppWidget(context, appWidgetManager, appWidgetId)
+            updateWidget(context, appWidgetManager, appWidgetId)
         }
     }
 
-    private fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-        val views = RemoteViews(context.packageName, R.layout.widget_layout)
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        val mgr = AppWidgetManager.getInstance(context)
+        val ids = mgr.getAppWidgetIds(ComponentName(context, PulseWidget::class.java))
+        for (id in ids) {
+            updateWidget(context, mgr, id)
+        }
+    }
 
-        // home_widget пишет сюда, БЕЗ префикса flutter.
-        val prefs = context.getSharedPreferences("HomeWidgetPreferences", Context.MODE_PRIVATE)
-        val nextShift = prefs.getString("next_shift", "—") ?: "—"
-        val sleepTime = prefs.getString("sleep_time", "—") ?: "—"
+    companion object {
+        private fun updateWidget(
+            context: Context,
+            appWidgetManager: AppWidgetManager,
+            appWidgetId: Int
+        ) {
+            val prefs: SharedPreferences = context.getSharedPreferences(
+                "HomeWidgetPreferences",
+                Context.MODE_PRIVATE
+            )
+            val nextShift = prefs.getString("next_shift", "Завтра: —") ?: "Завтра: —"
+            val sleepTime = prefs.getString("sleep_time", "Спать до: —") ?: "Спать до: —"
 
-        views.setTextViewText(R.id.widget_shift, "Завтра: $nextShift")
-        views.setTextViewText(R.id.widget_sleep, "Спать до: $sleepTime")
-
-        val intent = Intent(context, MainActivity::class.java)
-        val pendingIntent = PendingIntent.getActivity(
-            context, 0, intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
-
-        appWidgetManager.updateAppWidget(appWidgetId, views)
+            val views = RemoteViews(context.packageName, R.layout.pulse_widget)
+            views.setTextViewText(R.id.widget_next_shift, nextShift)
+            views.setTextViewText(R.id.widget_sleep_time, sleepTime)
+            appWidgetManager.updateAppWidget(appWidgetId, views)
+        }
     }
 }
