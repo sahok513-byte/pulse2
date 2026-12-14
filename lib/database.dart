@@ -17,7 +17,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-    return await openDatabase(path, version: 7, onCreate: _createDB, onUpgrade: _onUpgrade);
+    return await openDatabase(path, version: 8, onCreate: _createDB, onUpgrade: _onUpgrade);
   }
 
   Future _createDB(Database db, int version) async {
@@ -40,7 +40,7 @@ class DatabaseHelper {
         paused_total_sec INTEGER DEFAULT 0, paused_at INTEGER,
         bpm INTEGER, finisher_text TEXT,
         kind TEXT DEFAULT 'normal', hint TEXT,
-        category TEXT DEFAULT ''
+        category TEXT DEFAULT '', created_at INTEGER
       )
     ''');
     await db.execute('''
@@ -59,6 +59,11 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE diary_notes (
         date TEXT PRIMARY KEY, text TEXT
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE achievements (
+        key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )
     ''');
 
@@ -106,6 +111,13 @@ class DatabaseHelper {
     if (oldVersion < 7) {
       await db.execute("ALTER TABLE tasks ADD COLUMN category TEXT DEFAULT ''");
     }
+    if (oldVersion < 8) {
+      await db.execute('ALTER TABLE tasks ADD COLUMN created_at INTEGER');
+      await db.execute('UPDATE tasks SET created_at = started_at WHERE created_at IS NULL AND started_at IS NOT NULL');
+      await db.execute('''CREATE TABLE achievements (
+        key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
+      )''');
+    }
   }
 
   Future<List<InventoryItem>> getItems() async {
@@ -132,7 +144,11 @@ class DatabaseHelper {
 
   Future<int> addTask(TaskItem task) async {
     final db = await database;
-    return await db.insert('tasks', task.toMap());
+    final m = task.toMap();
+    if (m['created_at'] == null) {
+      m['created_at'] = DateTime.now().millisecondsSinceEpoch;
+    }
+    return await db.insert('tasks', m);
   }
 
   Future<int> updateTask(int id, Map<String, dynamic> data) async {
@@ -142,6 +158,66 @@ class DatabaseHelper {
 
   Future<int> updateTaskStatus(int id, String status) async {
     return updateTask(id, {'status': status});
+  }
+
+  /// Продление носимого задания: +время, +награда, +штраф.
+  Future<void> extendTask(int id, int addSec, int addReward) async {
+    final db = await database;
+    await db.rawUpdate(
+      'UPDATE tasks SET duration_sec = COALESCE(duration_sec, 0) + ?, '
+          'reward = reward + ?, penalty = penalty + ? WHERE id = ?',
+      [addSec, addReward, addReward, id],
+    );
+  }
+
+  /// Автопровал в конце дня.
+  /// planned, созданные до сегодняшнего дня → провал (полный штраф).
+  /// active/paused с истёкшим таймером → автозачёт (награда).
+  /// Переходящие через полночь (таймер ещё идёт) не трогаем.
+  Future<Map<String, int>> failOverdue(int startOfTodayMs, int nowMs) async {
+    final db = await database;
+    int failed = 0;
+    int autoDone = 0;
+
+    final planned = await db.query('tasks',
+        where: "status = 'planned' AND created_at IS NOT NULL AND created_at < ?",
+        whereArgs: [startOfTodayMs]);
+    for (final m in planned) {
+      await db.update('tasks', {'status': 'stopped'},
+          where: 'id = ?', whereArgs: [m['id']]);
+      await db.insert('points_log', {
+        'task_id': m['id'], 'delta': -(m['penalty'] as int),
+        'reason': 'auto_fail', 'timestamp': nowMs,
+      });
+      failed++;
+    }
+
+    final active = await db.query('tasks',
+        where: "status IN ('active','paused')");
+    for (final m in active) {
+      final dur = m['duration_sec'] as int?;
+      final started = m['started_at'] as int?;
+      if (dur == null || dur == 0 || started == null) continue;
+
+      int elapsed;
+      final pausedAt = m['paused_at'] as int?;
+      if (m['status'] == 'paused' && pausedAt != null) {
+        elapsed = ((pausedAt - started) / 1000).round() - (m['paused_total_sec'] as int? ?? 0);
+      } else {
+        elapsed = ((nowMs - started) / 1000).round() - (m['paused_total_sec'] as int? ?? 0);
+      }
+      if (elapsed >= dur) {
+        await db.update('tasks', {'status': 'done'},
+            where: 'id = ?', whereArgs: [m['id']]);
+        await db.insert('points_log', {
+          'task_id': m['id'], 'delta': m['reward'] as int,
+          'reason': 'auto_done', 'timestamp': nowMs,
+        });
+        autoDone++;
+      }
+    }
+
+    return {'failed': failed, 'autoDone': autoDone};
   }
 
   Future<List<ScheduleShift>> getSchedule() async {
@@ -177,6 +253,12 @@ class DatabaseHelper {
     return await db.insert('points_log', log.toMap());
   }
 
+  Future<List<PointsLog>> getPointsLog() async {
+    final db = await database;
+    final maps = await db.query('points_log', orderBy: 'timestamp ASC');
+    return maps.map((m) => PointsLog.fromMap(m)).toList();
+  }
+
   Future<DiaryNote?> getDiaryNote(String date) async {
     final db = await database;
     final maps = await db.query('diary_notes', where: 'date = ?', whereArgs: [date]);
@@ -202,5 +284,23 @@ class DatabaseHelper {
       args,
     );
     return (result.first['total'] as int? ?? 0);
+  }
+
+  // ---------- АЧИВКИ ----------
+
+  Future<List<Achievement>> getAchievements() async {
+    final db = await database;
+    final maps = await db.query('achievements');
+    return maps.map((m) => Achievement.fromMap(m)).toList();
+  }
+
+  Future<bool> unlockAchievement(String key) async {
+    final db = await database;
+    final existing = await db.query('achievements',
+        where: 'key = ?', whereArgs: [key], limit: 1);
+    if (existing.isNotEmpty) return false;
+    await db.insert('achievements',
+        {'key': key, 'unlocked_at': DateTime.now().millisecondsSinceEpoch});
+    return true;
   }
 }

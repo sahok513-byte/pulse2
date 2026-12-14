@@ -7,8 +7,22 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
   // Игрушки
     case 'plug':
       return _styled(Icons.adjust, size);
+    case 'tail_plug':
+      return _styled(Icons.pets, size);
+    case 'vibrating_plug':
+      return _styled(Icons.vibration, size);
+    case 'inflatable_plug':
+      return _styled(Icons.open_in_full, size);
+    case 'jewel_plug':
+      return _styled(Icons.diamond, size);
+    case 'kegel_balls':
+      return _styled(Icons.blur_circular, size);
+    case 'anal_douche':
+      return _styled(Icons.shower, size);
     case 'dildo':
       return _styled(Icons.straighten, size);
+    case 'prostate_massager':
+      return _styled(Icons.explore, size);
     case 'vibrator':
       return _styled(Icons.vibration, size);
     case 'beads':
@@ -17,6 +31,18 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.lock, size);
     case 'rope':
       return _styled(Icons.gesture, size);
+    case 'gag':
+      return _styled(Icons.sports_baseball, size);
+    case 'masturbator':
+      return _styled(Icons.opacity, size);
+    case 'strapon':
+      return _styled(Icons.arrow_upward, size);
+    case 'paddle':
+      return _styled(Icons.sports_tennis, size);
+    case 'spreader_bar':
+      return _styled(Icons.maximize, size);
+    case 'pump':
+      return _styled(Icons.air, size);
   // BDSM-аксессуары
     case 'nipple_clamps':
       return _styled(Icons.compress, size);
@@ -55,23 +81,59 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
   // Одежда: низ
     case 'skirt':
       return _painted(const _SkirtPainter(), size);
+    case 'tutu':
+      return _painted(const _SkirtPainter(), size);
     case 'pants':
-      return _painted(const _PantsPainter(hemY: 0.85, outerHalf: 0.18, innerGap: 0.04), size);
+      return _painted(
+          const _PantsPainter(hemY: 0.85, outerHalf: 0.18, innerGap: 0.04),
+          size);
+    case 'jeans':
+      return _painted(
+          const _PantsPainter(hemY: 0.90, outerHalf: 0.16, innerGap: 0.03),
+          size);
+    case 'capri':
+      return _painted(
+          const _PantsPainter(hemY: 0.68, outerHalf: 0.17, innerGap: 0.04),
+          size);
     case 'shorts':
-      return _painted(const _PantsPainter(hemY: 0.60, outerHalf: 0.18, innerGap: 0.05), size);
+      return _painted(
+          const _PantsPainter(hemY: 0.60, outerHalf: 0.18, innerGap: 0.05),
+          size);
     case 'leggings':
-      return _painted(const _PantsPainter(hemY: 0.88, outerHalf: 0.10, innerGap: 0.02), size);
+      return _painted(
+          const _PantsPainter(hemY: 0.88, outerHalf: 0.10, innerGap: 0.02),
+          size);
     case 'dress':
       return _painted(const _DressPainter(), size);
+    case 'sarafan':
+      return _painted(const _DressPainter(), size);
+    case 'jumpsuit':
+      return _styled(Icons.checkroom, size);
     case 'stockings':
       return _painted(const _HosieryPainter(joined: false), size);
     case 'tights':
       return _painted(const _HosieryPainter(joined: true), size);
+    case 'kneesocks':
+      return _painted(const _HosieryPainter(joined: false), size);
     case 'lingerie':
+    case 'panties_thong':
+    case 'panties_tanga':
+    case 'panties_brazilian':
+    case 'panties_shorts':
+    case 'bra_bralette':
+    case 'bra_pushup':
+    case 'bra_balconette':
+    case 'bra_sport':
+    case 'lingerie_set':
       return _painted(const _LingeriePainter(), size);
+    case 'garter_belt':
+      return _styled(Icons.swap_horiz, size);
   // Одежда: верх
     case 'blouse':
     case 'sweater':
+    case 'turtleneck':
+    case 'oversized_shirt':
+    case 'tunic':
       return _painted(const _TopPainter(sleeves: true), size);
     case 'top':
     case 'bodysuit':
@@ -80,18 +142,33 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
     case 'jacket':
     case 'coat':
     case 'cardigan':
+    case 'trench':
+    case 'puffer':
+    case 'fur_coat':
       return _painted(const _OuterPainter(), size);
   // Обувь
     case 'heels':
       return _painted(const _ShoePainter(heel: true), size);
     case 'sandals':
+    case 'ballerinas':
       return _painted(const _ShoePainter(heel: false), size);
     case 'boots':
+    case 'booties':
       return _painted(const _BootPainter(low: false), size);
     case 'sneakers':
       return _painted(const _BootPainter(low: true), size);
     case 'home_shoes':
+    case 'slippers':
       return _painted(const _SlipperPainter(), size);
+  // Дом и сон
+    case 'nightgown':
+      return _painted(const _DressPainter(), size);
+    case 'pajamas':
+      return _styled(Icons.bedtime, size);
+    case 'robe':
+      return _styled(Icons.dry_cleaning, size);
+    case 'swimsuit':
+      return _styled(Icons.pool, size);
   // Аксессуары
     case 'glasses':
       return _styled(Icons.remove_red_eye, size);
@@ -115,14 +192,17 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
 Widget _styled(IconData icon, double size) {
   return _IconShell(
     size: size,
-    child: Icon(icon, color: const Color(0xFFC77DFF), size: (size * 0.47).roundToDouble()),
+    child: Icon(icon,
+        color: const Color(0xFFC77DFF),
+        size: (size * 0.47).roundToDouble()),
   );
 }
 
 Widget _painted(CustomPainter painter, double size) {
   return _IconShell(
     size: size,
-    child: CustomPaint(size: Size(size * 0.57, size * 0.57), painter: painter),
+    child: CustomPaint(
+        size: Size(size * 0.57, size * 0.57), painter: painter),
   );
 }
 
@@ -147,7 +227,8 @@ class _IconShell extends StatelessWidget {
               const Color(0xFF16161A),
             ],
           ),
-          border: Border.all(color: const Color(0xFF9D4EDD).withValues(alpha: 0.4)),
+          border:
+          Border.all(color: const Color(0xFF9D4EDD).withValues(alpha: 0.4)),
         ),
         child: Center(child: child),
       ),
@@ -171,7 +252,8 @@ class _SkirtPainter extends CustomPainter {
       ..lineTo(w * 0.12, h * 0.82)
       ..close();
     canvas.drawPath(path, paint);
-    canvas.drawLine(Offset(w * 0.32, h * 0.18), Offset(w * 0.68, h * 0.18), paint);
+    canvas.drawLine(
+        Offset(w * 0.32, h * 0.18), Offset(w * 0.68, h * 0.18), paint);
   }
 
   @override
@@ -204,7 +286,8 @@ class _PantsPainter extends CustomPainter {
   final double hemY;
   final double outerHalf;
   final double innerGap;
-  const _PantsPainter({required this.hemY, required this.outerHalf, required this.innerGap});
+  const _PantsPainter(
+      {required this.hemY, required this.outerHalf, required this.innerGap});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -288,8 +371,10 @@ class _LingeriePainter extends CustomPainter {
       ..close();
     canvas.drawPath(left, paint);
     canvas.drawPath(right, paint);
-    canvas.drawLine(Offset(w * 0.30, h * 0.32), Offset(w * 0.34, h * 0.14), paint);
-    canvas.drawLine(Offset(w * 0.70, h * 0.32), Offset(w * 0.66, h * 0.14), paint);
+    canvas.drawLine(
+        Offset(w * 0.30, h * 0.32), Offset(w * 0.34, h * 0.14), paint);
+    canvas.drawLine(
+        Offset(w * 0.70, h * 0.32), Offset(w * 0.66, h * 0.14), paint);
   }
 
   @override
@@ -326,8 +411,10 @@ class _TopPainter extends CustomPainter {
         ..lineTo(w * 0.28, h * 0.84)
         ..close();
       canvas.drawPath(path, paint);
-      canvas.drawLine(Offset(w * 0.40, h * 0.28), Offset(w * 0.42, h * 0.12), paint);
-      canvas.drawLine(Offset(w * 0.60, h * 0.28), Offset(w * 0.58, h * 0.12), paint);
+      canvas.drawLine(
+          Offset(w * 0.40, h * 0.28), Offset(w * 0.42, h * 0.12), paint);
+      canvas.drawLine(
+          Offset(w * 0.60, h * 0.28), Offset(w * 0.58, h * 0.12), paint);
     }
   }
 
@@ -355,8 +442,10 @@ class _OuterPainter extends CustomPainter {
       ..lineTo(w * 0.16, h * 0.32)
       ..close();
     canvas.drawPath(path, paint);
-    canvas.drawLine(Offset(w * 0.50, h * 0.16), Offset(w * 0.42, h * 0.30), paint);
-    canvas.drawLine(Offset(w * 0.50, h * 0.16), Offset(w * 0.58, h * 0.30), paint);
+    canvas.drawLine(
+        Offset(w * 0.50, h * 0.16), Offset(w * 0.42, h * 0.30), paint);
+    canvas.drawLine(
+        Offset(w * 0.50, h * 0.16), Offset(w * 0.58, h * 0.30), paint);
   }
 
   @override
@@ -426,7 +515,10 @@ class _SlipperPainter extends CustomPainter {
     final paint = _stroke();
     final w = size.width, h = size.height;
     canvas.drawOval(
-      Rect.fromCenter(center: Offset(w * 0.5, h * 0.62), width: w * 0.7, height: h * 0.3),
+      Rect.fromCenter(
+          center: Offset(w * 0.5, h * 0.62),
+          width: w * 0.7,
+          height: h * 0.3),
       paint,
     );
     final strap = Path()
@@ -446,7 +538,8 @@ class _HatPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final paint = _stroke();
     final w = size.width, h = size.height;
-    canvas.drawLine(Offset(w * 0.10, h * 0.64), Offset(w * 0.90, h * 0.64), paint);
+    canvas.drawLine(
+        Offset(w * 0.10, h * 0.64), Offset(w * 0.90, h * 0.64), paint);
     final dome = Path()
       ..moveTo(w * 0.26, h * 0.64)
       ..quadraticBezierTo(w * 0.30, h * 0.16, w * 0.50, h * 0.16)

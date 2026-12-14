@@ -3,8 +3,8 @@ class TaskItem {
   final String title;
   final String subtitle;
   final String zone;
-  final String slot; // background, worn, outfit, active, habit
-  final String status; // planned, active, paused, done, stopped
+  final String slot;
+  final String status;
   final int reward;
   final int penalty;
   final int intensity;
@@ -12,12 +12,13 @@ class TaskItem {
   final int? durationSec;
   final int? startedAt;
   final int? pausedTotalSec;
-  final int? pausedAt; // момент нажатия паузы (мс), null — если не на паузе
+  final int? pausedAt;
   final int? bpm;
   final String? finisherText;
-  final String kind; // normal — из рулетки, daily — ежедневное
-  final String? hint; // подсказка под уровень
-  final String category; // ключ категории — по нему рисуется иконка
+  final String kind;
+  final String? hint;
+  final String category;
+  final int? createdAt; // мс — для автопровала в конце дня
 
   TaskItem({
     this.id,
@@ -39,6 +40,7 @@ class TaskItem {
     this.kind = 'normal',
     this.hint,
     this.category = '',
+    this.createdAt,
   });
 
   Map<String, dynamic> toMap() => {
@@ -48,7 +50,7 @@ class TaskItem {
     'started_at': startedAt, 'paused_total_sec': pausedTotalSec,
     'paused_at': pausedAt,
     'bpm': bpm, 'finisher_text': finisherText,
-    'kind': kind, 'hint': hint, 'category': category,
+    'kind': kind, 'hint': hint, 'category': category, 'created_at': createdAt,
   };
 
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
@@ -62,6 +64,7 @@ class TaskItem {
     bpm: m['bpm'], finisherText: m['finisher_text'],
     kind: m['kind'] ?? 'normal', hint: m['hint'],
     category: m['category'] ?? '',
+    createdAt: m['created_at'],
   );
 }
 
@@ -165,5 +168,18 @@ class DiaryNote {
   factory DiaryNote.fromMap(Map<String, dynamic> m) => DiaryNote(
     date: m['date'],
     text: m['text'] ?? '',
+  );
+}
+
+class Achievement {
+  final String key;
+  final int unlockedAt;
+
+  Achievement({required this.key, required this.unlockedAt});
+
+  Map<String, dynamic> toMap() => {'key': key, 'unlocked_at': unlockedAt};
+
+  factory Achievement.fromMap(Map<String, dynamic> m) => Achievement(
+    key: m['key'], unlockedAt: m['unlocked_at'],
   );
 }

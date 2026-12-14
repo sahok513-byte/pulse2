@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 import 'database.dart';
@@ -18,21 +19,28 @@ class _InventoryScreenState extends State<InventoryScreen> {
   bool _isLoading = true;
   final ImagePicker _picker = ImagePicker();
 
-  static const List<String> _denOptions = ['8', '15', '20', '30', '40', '60', '80', '100'];
-  static const List<String> _clothingSizes = ['XS (1)', 'S (2)', 'M (3)', 'L (4)', 'XL (5)'];
-  static const List<String> _diameterOptions = ['2', '2.5', '3', '3.5', '4', '4.5', '5'];
-  static const List<String> _lengthOptions = ['7', '9', '11', '13', '15', '17', '19'];
   static const List<String> _materialOptions = [
     'Силикон', 'ТПР (киберскин)', 'ПВХ', 'Металл (сталь)', 'Стекло', 'ABS-пластик',
   ];
-  static const List<String> _sectionOptions = ['2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-  static const Set<String> _toySubtypes = {'plug', 'dildo', 'vibrator', 'beads', 'chastity', 'rope'};
+  static const Set<String> _toySubtypes = {
+    'plug', 'dildo', 'vibrator', 'beads', 'chastity', 'rope',
+    'tail_plug', 'vibrating_plug', 'inflatable_plug', 'jewel_plug',
+    'kegel_balls', 'anal_douche', 'prostate_massager', 'gag',
+    'masturbator', 'strapon', 'paddle', 'spreader_bar', 'pump',
+  };
   static const Set<String> _denSubtypes = {'stockings', 'tights'};
   static const Set<String> _sizedSubtypes = {
-    'stockings', 'tights', 'skirt', 'pants', 'shorts', 'leggings', 'dress', 'lingerie',
-    'blouse', 'top', 'sweater', 'bodysuit', 'jacket', 'coat', 'cardigan',
-    'heels', 'boots', 'sneakers', 'sandals', 'home_shoes', 'gloves',
+    'stockings', 'tights', 'kneesocks', 'garter_belt',
+    'skirt', 'pants', 'jeans', 'shorts', 'leggings', 'capri',
+    'dress', 'sarafan', 'jumpsuit', 'tutu',
+    'blouse', 'top', 'sweater', 'bodysuit', 'turtleneck', 'oversized_shirt', 'tunic',
+    'jacket', 'coat', 'cardigan', 'trench', 'puffer', 'fur_coat',
+    'heels', 'boots', 'sneakers', 'sandals', 'home_shoes',
+    'ballerinas', 'booties', 'slippers', 'gloves',
+    'panties_thong', 'panties_tanga', 'panties_brazilian', 'panties_shorts',
+    'bra_bralette', 'bra_pushup', 'bra_balconette', 'bra_sport', 'lingerie_set',
+    'nightgown', 'pajamas', 'robe', 'swimsuit',
     'costume_maid', 'costume_catgirl', 'costume_nurse', 'costume_student',
     'costume_bunny', 'costume_secretary',
   };
@@ -45,8 +53,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
     {'key': 'clothing_bottom', 'name': 'Одежда: низ', 'icon': 'skirt'},
     {'key': 'clothing_outer', 'name': 'Верхняя одежда', 'icon': 'jacket'},
     {'key': 'footwear', 'name': 'Обувь', 'icon': 'heels'},
+    {'key': 'lingerie', 'name': 'Бельё', 'icon': 'panties_thong'},
+    {'key': 'home_sleep', 'name': 'Дом и сон', 'icon': 'nightgown'},
     {'key': 'accessory', 'name': 'Аксессуары', 'icon': 'glasses'},
-    {'key': 'practice', 'name': 'Практика', 'icon': 'water'},
   ];
 
   static List<Map<String, String>> _subtypesFor(String category) {
@@ -54,9 +63,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
       case 'toy':
         return [
           {'value': 'plug', 'label': 'Пробка'},
+          {'value': 'tail_plug', 'label': 'Пробка с хвостом'},
+          {'value': 'vibrating_plug', 'label': 'Вибропробка'},
+          {'value': 'inflatable_plug', 'label': 'Инфляционная'},
+          {'value': 'jewel_plug', 'label': 'Ювелирная'},
           {'value': 'dildo', 'label': 'Дилдо'},
           {'value': 'vibrator', 'label': 'Вибратор'},
           {'value': 'beads', 'label': 'Бусы'},
+          {'value': 'kegel_balls', 'label': 'Шарики Кегеля'},
+          {'value': 'anal_douche', 'label': 'Анальный душ'},
+          {'value': 'prostate_massager', 'label': 'Стимулятор простаты'},
+          {'value': 'gag', 'label': 'Кляп'},
+          {'value': 'masturbator', 'label': 'Мастурбатор'},
+          {'value': 'strapon', 'label': 'Страпон'},
+          {'value': 'paddle', 'label': 'Лопатка'},
+          {'value': 'spreader_bar', 'label': 'Спредер-бар'},
+          {'value': 'pump', 'label': 'Помпа'},
           {'value': 'chastity', 'label': 'Пояс верности'},
           {'value': 'rope', 'label': 'Фиксация'},
         ];
@@ -83,23 +105,31 @@ class _InventoryScreenState extends State<InventoryScreen> {
           {'value': 'top', 'label': 'Топ'},
           {'value': 'sweater', 'label': 'Свитер'},
           {'value': 'bodysuit', 'label': 'Боди'},
+          {'value': 'turtleneck', 'label': 'Водолазка'},
+          {'value': 'oversized_shirt', 'label': 'Рубашка оверсайз'},
+          {'value': 'tunic', 'label': 'Туника'},
         ];
       case 'clothing_bottom':
         return [
           {'value': 'skirt', 'label': 'Юбка'},
           {'value': 'pants', 'label': 'Брюки'},
+          {'value': 'jeans', 'label': 'Джинсы'},
           {'value': 'shorts', 'label': 'Шорты'},
           {'value': 'leggings', 'label': 'Лосины'},
+          {'value': 'capri', 'label': 'Капри'},
           {'value': 'dress', 'label': 'Платье'},
-          {'value': 'stockings', 'label': 'Чулки'},
-          {'value': 'tights', 'label': 'Колготки'},
-          {'value': 'lingerie', 'label': 'Бельё'},
+          {'value': 'sarafan', 'label': 'Сарафан'},
+          {'value': 'jumpsuit', 'label': 'Комбинезон'},
+          {'value': 'tutu', 'label': 'Пачка'},
         ];
       case 'clothing_outer':
         return [
           {'value': 'jacket', 'label': 'Куртка'},
           {'value': 'coat', 'label': 'Пальто'},
           {'value': 'cardigan', 'label': 'Кардиган'},
+          {'value': 'trench', 'label': 'Тренч'},
+          {'value': 'puffer', 'label': 'Пуховик'},
+          {'value': 'fur_coat', 'label': 'Шуба/Дублёнка'},
         ];
       case 'footwear':
         return [
@@ -108,6 +138,32 @@ class _InventoryScreenState extends State<InventoryScreen> {
           {'value': 'sneakers', 'label': 'Кроссовки'},
           {'value': 'sandals', 'label': 'Сандалии'},
           {'value': 'home_shoes', 'label': 'Домашняя'},
+          {'value': 'ballerinas', 'label': 'Балетки'},
+          {'value': 'booties', 'label': 'Ботильоны'},
+          {'value': 'slippers', 'label': 'Шлёпанцы'},
+        ];
+      case 'lingerie':
+        return [
+          {'value': 'panties_thong', 'label': 'Стринги'},
+          {'value': 'panties_tanga', 'label': 'Танга'},
+          {'value': 'panties_brazilian', 'label': 'Бразилиана'},
+          {'value': 'panties_shorts', 'label': 'Шортики'},
+          {'value': 'bra_bralette', 'label': 'Бралетт'},
+          {'value': 'bra_pushup', 'label': 'Пуш-ап'},
+          {'value': 'bra_balconette', 'label': 'Балконет'},
+          {'value': 'bra_sport', 'label': 'Спорт-бра'},
+          {'value': 'stockings', 'label': 'Чулки'},
+          {'value': 'tights', 'label': 'Колготки'},
+          {'value': 'kneesocks', 'label': 'Гольфы'},
+          {'value': 'garter_belt', 'label': 'Гартер-пояс'},
+          {'value': 'lingerie_set', 'label': 'Комплект'},
+        ];
+      case 'home_sleep':
+        return [
+          {'value': 'nightgown', 'label': 'Ночная сорочка'},
+          {'value': 'pajamas', 'label': 'Пижама'},
+          {'value': 'robe', 'label': 'Халат'},
+          {'value': 'swimsuit', 'label': 'Купальник'},
         ];
       case 'accessory':
         return [
@@ -118,10 +174,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
           {'value': 'scarf', 'label': 'Шарф'},
           {'value': 'gloves', 'label': 'Перчатки'},
           {'value': 'makeup', 'label': 'Макияж'},
-        ];
-      case 'practice':
-        return [
-          {'value': 'water', 'label': 'Вода'},
         ];
       default:
         return [
@@ -134,22 +186,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
     switch (subtype) {
       case 'plug':
       case 'beads':
+      case 'tail_plug':
+      case 'vibrating_plug':
+      case 'inflatable_plug':
+      case 'jewel_plug':
+      case 'kegel_balls':
         return {'zone': 'anal', 'slot': 'worn'};
       case 'dildo':
       case 'rope':
+      case 'prostate_massager':
         return {'zone': 'anal', 'slot': 'active'};
       case 'vibrator':
+      case 'paddle':
+      case 'spreader_bar':
+      case 'pump':
         return {'zone': 'active', 'slot': 'active'};
+      case 'anal_douche':
+        return {'zone': 'practice', 'slot': 'habit'};
       case 'chastity':
         return {'zone': 'wearing', 'slot': 'background'};
+      case 'gag':
+        return {'zone': 'oral', 'slot': 'worn'};
+      case 'masturbator':
+        return {'zone': 'oral', 'slot': 'active'};
+      case 'strapon':
+        return {'zone': 'wearing', 'slot': 'worn'};
       case 'nipple_clamps':
       case 'breast_forms':
       case 'collar':
       case 'blindfold':
       case 'cuffs':
         return {'zone': 'wearing', 'slot': 'worn'};
-      case 'water':
-        return {'zone': 'practice', 'slot': 'habit'};
       default:
         return {'zone': 'wearing', 'slot': 'outfit'};
     }
@@ -191,12 +258,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
     String? selectedCategory;
     String? selectedSubtype;
     String? selectedPhotoPath;
-    String? selectedDen;
-    String? selectedSize;
-    String? selectedDiameter;
-    String? selectedLength;
+    final diameterCtrl = TextEditingController();
+    final lengthCtrl = TextEditingController();
+    final denCtrl = TextEditingController();
+    final sectionsCtrl = TextEditingController();
+    final sizeCtrl = TextEditingController();
+    final tailCtrl = TextEditingController();
+    final pumpsCtrl = TextEditingController();
     String? selectedMaterial;
-    String? selectedSections;
 
     showModalBottomSheet(
       context: context,
@@ -205,43 +274,124 @@ class _InventoryScreenState extends State<InventoryScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setSheetState) {
           void resetAttrs() {
-            selectedDen = null;
-            selectedSize = null;
-            selectedDiameter = null;
-            selectedLength = null;
+            diameterCtrl.clear();
+            lengthCtrl.clear();
+            denCtrl.clear();
+            sectionsCtrl.clear();
+            sizeCtrl.clear();
+            tailCtrl.clear();
+            pumpsCtrl.clear();
             selectedMaterial = null;
-            selectedSections = null;
           }
 
-          Widget attrField(String label, List<String> options, String? current, void Function(String?) onPick) {
+          Widget numberField({
+            required String label,
+            String? hint,
+            required TextEditingController controller,
+            bool isInt = false,
+            String? example,
+          }) {
             return Padding(
               padding: const EdgeInsets.only(top: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('${label}_$current'),
-                    initialValue: current,
-                    dropdownColor: const Color(0xFF16161A),
-                    hint: const Text('Выберите', style: TextStyle(color: Colors.grey)),
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => setSheetState(() {}),
+                    keyboardType:
+                    TextInputType.numberWithOptions(decimal: !isInt),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                          RegExp(isInt ? '[0-9]' : '[0-9.,]')),
+                    ],
+                    style: const TextStyle(fontSize: 15),
                     decoration: InputDecoration(
+                      hintText: example ?? (isInt ? 'Например: 4' : 'Например: 3.5'),
+                      hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
                       filled: true,
                       fillColor: const Color(0xFF16161A),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                        borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.08)),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                        borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFF9D4EDD)),
                       ),
                     ),
-                    items: options.map((o) => DropdownMenuItem(value: o, child: Text(o))).toList(),
-                    onChanged: onPick,
                   ),
                   const SizedBox(height: 6),
-                  Text(label, style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  Text(label,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  if (hint != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(hint,
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white38)),
+                    ),
+                ],
+              ),
+            );
+          }
+
+          Widget textField({
+            required String label,
+            String? hint,
+            required TextEditingController controller,
+            String? example,
+          }) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: controller,
+                    onChanged: (_) => setSheetState(() {}),
+                    style: const TextStyle(fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: example ?? 'Например: M',
+                      hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+                      filled: true,
+                      fillColor: const Color(0xFF16161A),
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 12),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: const BorderSide(color: Color(0xFF9D4EDD)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(label,
+                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                  if (hint != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(hint,
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white38)),
+                    ),
                 ],
               ),
             );
@@ -255,12 +405,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 child: Wrap(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.camera_alt, color: Color(0xFF9D4EDD)),
+                      leading: const Icon(Icons.camera_alt,
+                          color: Color(0xFF9D4EDD)),
                       title: const Text('Сделать фото'),
                       onTap: () => Navigator.pop(ctx, ImageSource.camera),
                     ),
                     ListTile(
-                      leading: const Icon(Icons.photo_library, color: Color(0xFF9D4EDD)),
+                      leading: const Icon(Icons.photo_library,
+                          color: Color(0xFF9D4EDD)),
                       title: const Text('Выбрать из галереи'),
                       onTap: () => Navigator.pop(ctx, ImageSource.gallery),
                     ),
@@ -269,17 +421,20 @@ class _InventoryScreenState extends State<InventoryScreen> {
               ),
             );
             if (source == null) return;
-            final XFile? photo = await _picker.pickImage(source: source, imageQuality: 50);
+            final XFile? photo =
+            await _picker.pickImage(source: source, imageQuality: 50);
             if (photo != null) {
               final saved = await _persistPhoto(photo.path);
               setSheetState(() => selectedPhotoPath = saved ?? photo.path);
             }
           }
 
-          final canSave = selectedSubtype != null && nameController.text.trim().isNotEmpty;
+          final canSave =
+              selectedSubtype != null && nameController.text.trim().isNotEmpty;
 
           return Container(
-            constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
+            constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.88),
             decoration: const BoxDecoration(
               color: Color(0xFF1E1E24),
               borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -303,10 +458,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Новый предмет', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+                  const Text('Новый предмет',
+                      style: TextStyle(
+                          fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 16),
 
-                  const Text('Категория', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  const Text('Категория',
+                      style: TextStyle(fontSize: 11, color: Colors.grey)),
                   const SizedBox(height: 10),
                   GridView.count(
                     crossAxisCount: 3,
@@ -326,7 +484,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         child: Container(
                           decoration: BoxDecoration(
                             color: selected
-                                ? const Color(0xFF9D4EDD).withValues(alpha: 0.25)
+                                ? const Color(0xFF9D4EDD)
+                                .withValues(alpha: 0.25)
                                 : const Color(0xFF16161A),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
@@ -367,42 +526,53 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Что добавить?', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                          const Text('Что добавить?',
+                              style: TextStyle(
+                                  fontSize: 11, color: Colors.grey)),
                           const SizedBox(height: 10),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
-                            children: _subtypesFor(selectedCategory!).map((sub) {
-                              final selected = selectedSubtype == sub['value'];
+                            children:
+                            _subtypesFor(selectedCategory!).map((sub) {
+                              final selected =
+                                  selectedSubtype == sub['value'];
                               return GestureDetector(
                                 onTap: () => setSheetState(() {
                                   selectedSubtype = sub['value'];
                                   resetAttrs();
                                 }),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 10),
                                   decoration: BoxDecoration(
                                     color: selected
-                                        ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
+                                        ? const Color(0xFF9D4EDD)
+                                        .withValues(alpha: 0.3)
                                         : const Color(0xFF16161A),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: selected
                                           ? const Color(0xFF9D4EDD)
-                                          : Colors.white.withValues(alpha: 0.08),
+                                          : Colors.white
+                                          .withValues(alpha: 0.08),
                                     ),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       if (selected) ...[
-                                        const Icon(Icons.check, size: 16, color: Color(0xFFC77DFF)),
+                                        const Icon(Icons.check,
+                                            size: 16,
+                                            color: Color(0xFFC77DFF)),
                                         const SizedBox(width: 6),
                                       ],
                                       Text(
                                         sub['label']!,
                                         style: TextStyle(
-                                          color: selected ? Colors.white : Colors.grey,
+                                          color: selected
+                                              ? Colors.white
+                                              : Colors.grey,
                                           fontSize: 13,
                                         ),
                                       ),
@@ -435,21 +605,34 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 width: 100,
                                 height: 100,
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.05),
+                                  color: Colors.white
+                                      .withValues(alpha: 0.05),
                                   borderRadius: BorderRadius.circular(15),
-                                  border: Border.all(color: const Color(0xFF9D4EDD).withValues(alpha: 0.3)),
+                                  border: Border.all(
+                                      color: const Color(0xFF9D4EDD)
+                                          .withValues(alpha: 0.3)),
                                 ),
                                 child: selectedPhotoPath != null
                                     ? ClipRRect(
-                                  borderRadius: BorderRadius.circular(15),
-                                  child: Image.file(File(selectedPhotoPath!), fit: BoxFit.cover),
+                                  borderRadius:
+                                  BorderRadius.circular(15),
+                                  child: Image.file(
+                                      File(selectedPhotoPath!),
+                                      fit: BoxFit.cover),
                                 )
                                     : const Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  mainAxisAlignment:
+                                  MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.add_a_photo, color: Color(0xFF9D4EDD), size: 30),
+                                    Icon(Icons.add_a_photo,
+                                        color: Color(0xFF9D4EDD),
+                                        size: 30),
                                     SizedBox(height: 5),
-                                    Text('Добавить\nфото', textAlign: TextAlign.center, style: TextStyle(fontSize: 10, color: Colors.grey)),
+                                    Text('Добавить\nфото',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                            fontSize: 10,
+                                            color: Colors.grey)),
                                   ],
                                 ),
                               ),
@@ -458,7 +641,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           const SizedBox(height: 6),
                           const Center(
                             child: Text('Фото предмета — необязательно',
-                                style: TextStyle(fontSize: 11, color: Colors.grey)),
+                                style: TextStyle(
+                                    fontSize: 11, color: Colors.grey)),
                           ),
                           const SizedBox(height: 16),
 
@@ -468,82 +652,220 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
                               hintText: 'Например: Чёрные чулки 40 ден',
-                              hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
+                              hintStyle: const TextStyle(
+                                  color: Colors.grey, fontSize: 14),
                               filled: true,
                               fillColor: const Color(0xFF16161A),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 12),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                                borderSide: BorderSide(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.08)),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+                                borderSide: BorderSide(
+                                    color: Colors.white
+                                        .withValues(alpha: 0.08)),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(color: Color(0xFF9D4EDD)),
+                                borderSide: const BorderSide(
+                                    color: Color(0xFF9D4EDD)),
                               ),
                             ),
                           ),
                           const SizedBox(height: 6),
                           const Text('Название — так вещь появится в гардеробе',
-                              style: TextStyle(fontSize: 11, color: Colors.grey)),
+                              style: TextStyle(
+                                  fontSize: 11, color: Colors.grey)),
 
                           if (_toySubtypes.contains(selectedSubtype)) ...[
-                            attrField('Диаметр, см', _diameterOptions, selectedDiameter,
-                                    (v) => setSheetState(() => selectedDiameter = v)),
-                            attrField('Длина, см', _lengthOptions, selectedLength,
-                                    (v) => setSheetState(() => selectedLength = v)),
-                            attrField('Материал', _materialOptions, selectedMaterial,
-                                    (v) => setSheetState(() => selectedMaterial = v)),
+                            numberField(
+                              label:
+                              'Диаметр, см — ширина в самом широком месте',
+                              hint:
+                              'Знаешь только обхват? Раздели его на 3,14 — это и есть диаметр. Пример: обхват 15,7 см → 5 см',
+                              controller: diameterCtrl,
+                              example: 'Например: 3.5',
+                            ),
+                            numberField(
+                              label: 'Длина, см',
+                              controller: lengthCtrl,
+                              example: 'Например: 15',
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(top: 14),
+                              child: Column(
+                                crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                                children: [
+                                  DropdownButtonFormField<String>(
+                                    key: ValueKey(
+                                        'material_$selectedMaterial'),
+                                    initialValue: selectedMaterial,
+                                    dropdownColor:
+                                    const Color(0xFF16161A),
+                                    hint: const Text('Выберите',
+                                        style: TextStyle(
+                                            color: Colors.grey)),
+                                    decoration: InputDecoration(
+                                      filled: true,
+                                      fillColor:
+                                      const Color(0xFF16161A),
+                                      contentPadding:
+                                      const EdgeInsets.symmetric(
+                                          horizontal: 14,
+                                          vertical: 12),
+                                      border: OutlineInputBorder(
+                                        borderRadius:
+                                        BorderRadius.circular(12),
+                                        borderSide: BorderSide(
+                                            color: Colors.white
+                                                .withValues(
+                                                alpha: 0.08)),
+                                      ),
+                                      enabledBorder: OutlineInputBorder(
+                                        borderRadius:
+                                        BorderRadius.circular(12),
+                                        borderSide: BorderSide(
+                                            color: Colors.white
+                                                .withValues(
+                                                alpha: 0.08)),
+                                      ),
+                                    ),
+                                    items: _materialOptions
+                                        .map((o) => DropdownMenuItem(
+                                        value: o, child: Text(o)))
+                                        .toList(),
+                                    onChanged: (v) => setSheetState(
+                                            () => selectedMaterial = v),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const Text('Материал',
+                                      style: TextStyle(
+                                          fontSize: 11,
+                                          color: Colors.grey)),
+                                ],
+                              ),
+                            ),
                           ],
+                          if (selectedSubtype == 'tail_plug')
+                            textField(
+                              label: 'Хвост — лисий, кошачий, кроличий…',
+                              controller: tailCtrl,
+                              example: 'Например: лисий',
+                            ),
+                          if (selectedSubtype == 'inflatable_plug')
+                            numberField(
+                              label: 'Максимальная накачка, груш',
+                              controller: pumpsCtrl,
+                              isInt: true,
+                              example: 'Например: 3',
+                            ),
                           if (selectedSubtype == 'beads')
-                            attrField('Количество секций', _sectionOptions, selectedSections,
-                                    (v) => setSheetState(() => selectedSections = v)),
+                            numberField(
+                              label: 'Количество секций',
+                              controller: sectionsCtrl,
+                              isInt: true,
+                              example: 'Например: 4',
+                            ),
                           if (_denSubtypes.contains(selectedSubtype))
-                            attrField('Плотность, ден', _denOptions, selectedDen,
-                                    (v) => setSheetState(() => selectedDen = v)),
+                            numberField(
+                              label: 'Плотность, ден',
+                              controller: denCtrl,
+                              isInt: true,
+                              example: 'Например: 40',
+                            ),
                           if (_sizedSubtypes.contains(selectedSubtype))
-                            attrField('Размер', _clothingSizes, selectedSize,
-                                    (v) => setSheetState(() => selectedSize = v)),
+                            textField(
+                              label: 'Размер — любой: XS, M, 46, 10XL…',
+                              controller: sizeCtrl,
+                              example: 'Например: M',
+                            ),
 
                           const SizedBox(height: 20),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton.icon(
                               icon: const Icon(Icons.add),
-                              label: const Text('Добавить', style: TextStyle(fontSize: 16)),
+                              label: const Text('Добавить',
+                                  style: TextStyle(fontSize: 16)),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF9D4EDD),
+                                backgroundColor:
+                                const Color(0xFF9D4EDD),
                                 foregroundColor: Colors.white,
-                                disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
+                                disabledBackgroundColor: Colors.white
+                                    .withValues(alpha: 0.08),
                                 disabledForegroundColor: Colors.grey,
-                                padding: const EdgeInsets.symmetric(vertical: 16),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 16),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius:
+                                    BorderRadius.circular(12)),
                               ),
                               onPressed: canSave
                                   ? () async {
-                                final zoneSlot = _zoneSlotFor(selectedSubtype!);
+                                final zoneSlot =
+                                _zoneSlotFor(selectedSubtype!);
                                 final attrs = <String, dynamic>{};
-                                if (selectedDen != null) attrs['den'] = selectedDen!;
-                                if (selectedSize != null) attrs['size'] = selectedSize!;
-                                if (selectedDiameter != null) attrs['diameter_cm'] = selectedDiameter!;
-                                if (selectedLength != null) attrs['length_cm'] = selectedLength!;
-                                if (selectedMaterial != null) attrs['material'] = selectedMaterial!;
-                                if (selectedSections != null) attrs['sections'] = selectedSections!;
-                                await DatabaseHelper.instance.addItem(InventoryItem(
-                                  name: nameController.text.trim(),
-                                  category: selectedCategory!,
-                                  subtype: selectedSubtype!,
-                                  zone: zoneSlot['zone']!,
-                                  slot: zoneSlot['slot']!,
-                                  is18Plus: selectedCategory == 'toy' || selectedCategory == 'bdsm',
-                                  photoPath: selectedPhotoPath,
-                                  attrs: attrs,
-                                ));
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Предмет добавлен в гардероб')),
+
+                                String? normDouble(String raw) {
+                                  final s =
+                                  raw.trim().replaceAll(',', '.');
+                                  if (s.isEmpty) return null;
+                                  final v = double.tryParse(s);
+                                  return (v == null || v <= 0) ? null : s;
+                                }
+
+                                String? normInt(String raw) {
+                                  final s =
+                                  raw.trim().replaceAll(',', '.');
+                                  if (s.isEmpty) return null;
+                                  final v = int.tryParse(s);
+                                  return (v == null || v <= 0)
+                                      ? null
+                                      : v.toString();
+                                }
+
+                                final d = normDouble(diameterCtrl.text);
+                                if (d != null) attrs['diameter_cm'] = d;
+                                final l = normDouble(lengthCtrl.text);
+                                if (l != null) attrs['length_cm'] = l;
+                                final den = normInt(denCtrl.text);
+                                if (den != null) attrs['den'] = den;
+                                final sec = normInt(sectionsCtrl.text);
+                                if (sec != null) attrs['sections'] = sec;
+                                final pumps = normInt(pumpsCtrl.text);
+                                if (pumps != null) attrs['pumps'] = pumps;
+                                final size = sizeCtrl.text.trim();
+                                if (size.isNotEmpty) attrs['size'] = size;
+                                final tail = tailCtrl.text.trim();
+                                if (tail.isNotEmpty) attrs['tail'] = tail;
+                                if (selectedMaterial != null) {
+                                  attrs['material'] = selectedMaterial!;
+                                }
+
+                                await DatabaseHelper.instance.addItem(
+                                  InventoryItem(
+                                    name: nameController.text.trim(),
+                                    category: selectedCategory!,
+                                    subtype: selectedSubtype!,
+                                    zone: zoneSlot['zone']!,
+                                    slot: zoneSlot['slot']!,
+                                    is18Plus: selectedCategory == 'toy' ||
+                                        selectedCategory == 'bdsm',
+                                    photoPath: selectedPhotoPath,
+                                    attrs: attrs,
+                                  ),
+                                );
+                                ScaffoldMessenger.of(context)
+                                    .showSnackBar(
+                                  const SnackBar(
+                                      content: Text(
+                                          'Предмет добавлен в гардероб')),
                                 );
                                 Navigator.pop(context);
                                 _loadItems();
@@ -602,7 +924,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
         itemCount: _items.length,
         itemBuilder: (context, index) {
           final item = _items[index];
-          final hasPhoto = item.photoPath != null && File(item.photoPath!).existsSync();
+          final hasPhoto = item.photoPath != null &&
+              File(item.photoPath!).existsSync();
           return Dismissible(
             key: Key(item.id.toString()),
             background: Container(
@@ -632,7 +955,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       image: DecorationImage(
-                        image: FileImage(File(item.photoPath!)),
+                        image:
+                        FileImage(File(item.photoPath!)),
                         fit: BoxFit.cover,
                       ),
                     ),
@@ -641,25 +965,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   const SizedBox(width: 15),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment:
+                      CrossAxisAlignment.start,
                       children: [
                         Text(
                           item.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${item.subtype} · ${item.zone} · ${item.slot}',
-                          style: const TextStyle(color: Colors.grey, fontSize: 12),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 12),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                         if (item.attrs.isNotEmpty)
                           Text(
-                            item.attrs.entries.map((e) => '${e.key}: ${e.value}').join(', '),
-                            style: const TextStyle(color: Colors.grey, fontSize: 11),
+                            item.attrs.entries
+                                .map((e) =>
+                            '${e.key}: ${e.value}')
+                                .join(', '),
+                            style: const TextStyle(
+                                color: Colors.grey, fontSize: 11),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -668,14 +1000,19 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ),
                   if (item.is18Plus)
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.redAccent.withValues(alpha: 0.2),
+                        color: Colors.redAccent
+                            .withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(5),
                       ),
                       child: const Text(
                         '18+',
-                        style: TextStyle(color: Colors.redAccent, fontSize: 10, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                 ],

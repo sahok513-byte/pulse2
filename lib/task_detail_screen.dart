@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database.dart';
 import 'models.dart';
+import 'services.dart';
 
 class TaskDetailScreen extends StatefulWidget {
   final TaskItem task;
@@ -38,9 +39,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     int elapsed;
     if (_task.status == 'paused' && _task.pausedAt != null) {
-      elapsed = ((_task.pausedAt! - _task.startedAt!) / 1000).round() - (_task.pausedTotalSec ?? 0);
+      elapsed = ((_task.pausedAt! - _task.startedAt!) / 1000).round() -
+          (_task.pausedTotalSec ?? 0);
     } else {
-      elapsed = ((nowMs - _task.startedAt!) / 1000).round() - (_task.pausedTotalSec ?? 0);
+      elapsed = ((nowMs - _task.startedAt!) / 1000).round() -
+          (_task.pausedTotalSec ?? 0);
     }
     _elapsedSec = elapsed < 0 ? 0 : elapsed;
     _isPaused = _task.status == 'paused';
@@ -77,12 +80,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   }
 
-  TaskItem _copyTask({String? status, int? startedAt, int? pausedTotalSec, int? pausedAt}) {
+  /// Вариант А: закрыть задание можно только когда таймер дошёл до конца.
+  /// Задания без таймера закрываются сразу.
+  bool get _canComplete {
+    final d = _task.durationSec;
+    if (d == null || d == 0) return true;
+    return _elapsedSec >= d;
+  }
+
+  TaskItem _copyTask(
+      {String? status, int? startedAt, int? pausedTotalSec, int? pausedAt}) {
     return TaskItem(
-      id: _task.id, title: _task.title, subtitle: _task.subtitle, zone: _task.zone,
-      slot: _task.slot, status: status ?? _task.status, reward: _task.reward, penalty: _task.penalty,
-      intensity: _task.intensity, itemId: _task.itemId, durationSec: _task.durationSec,
-      startedAt: startedAt ?? _task.startedAt, pausedTotalSec: pausedTotalSec ?? _task.pausedTotalSec,
+      id: _task.id, title: _task.title, subtitle: _task.subtitle,
+      zone: _task.zone, slot: _task.slot, status: status ?? _task.status,
+      reward: _task.reward, penalty: _task.penalty,
+      intensity: _task.intensity, itemId: _task.itemId,
+      durationSec: _task.durationSec,
+      startedAt: startedAt ?? _task.startedAt,
+      pausedTotalSec: pausedTotalSec ?? _task.pausedTotalSec,
       pausedAt: pausedAt, bpm: _task.bpm, finisherText: _task.finisherText,
       kind: _task.kind, hint: _task.hint, category: _task.category,
     );
@@ -108,7 +123,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (_isPaused) {
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final pauseStart = _task.pausedAt ?? nowMs;
-      final newPausedTotal = (_task.pausedTotalSec ?? 0) + ((nowMs - pauseStart) / 1000).round();
+      final newPausedTotal = (_task.pausedTotalSec ?? 0) +
+          ((nowMs - pauseStart) / 1000).round();
       await DatabaseHelper.instance.updateTask(_task.id!, {
         'status': 'active',
         'paused_total_sec': newPausedTotal,
@@ -145,38 +161,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Задание остановлено. Штраф: −$penalty ⭐')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Задание остановлено. Штраф: −$penalty ⭐')));
       Navigator.pop(context);
     }
   }
 
   void _completeTask() async {
-    if (_task.durationSec != null && _task.durationSec! > 60 && _elapsedSec < (_task.durationSec! * 0.1)) {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF16161A),
-          title: const Text('Вы уверены?'),
-          content: const Text('Вы прошли слишком мало времени. Засчитать выполнение прямо сейчас?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF9D4EDD),
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Да, засчитать'),
-            ),
-          ],
-        ),
-      );
-      if (confirm != true) return;
-    }
-
     _timer?.cancel();
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
     await DatabaseHelper.instance.addPointsLog(PointsLog(
@@ -185,8 +176,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       reason: _task.kind == 'daily' ? 'daily' : 'done',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
+    await updateStreak();
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Задание выполнено! +${_task.reward} ⭐')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Задание выполнено! +${_task.reward} ⭐')));
       Navigator.pop(context);
     }
   }
@@ -195,7 +188,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final h = sec ~/ 3600;
     final m = (sec % 3600) ~/ 60;
     final s = sec % 60;
-    if (h > 0) return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    if (h > 0) {
+      return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+    }
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
@@ -208,8 +203,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final totalDuration = _task.durationSec ?? 0;
-    final progress = totalDuration > 0 ? (_elapsedSec / totalDuration).clamp(0.0, 1.0) : 0.0;
-    final remaining = totalDuration > 0 ? (totalDuration - _elapsedSec).clamp(0, totalDuration) : 0;
+    final progress =
+    totalDuration > 0 ? (_elapsedSec / totalDuration).clamp(0.0, 1.0) : 0.0;
+    final remaining =
+    totalDuration > 0 ? (totalDuration - _elapsedSec).clamp(0, totalDuration) : 0;
+
+    final completeLabel = _canComplete
+        ? '✓ Выполнено'
+        : '⏳ ${_formatDuration(remaining)}';
 
     return Scaffold(
       backgroundColor: const Color(0xFF0F0F13),
@@ -226,18 +227,24 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.kind == 'daily')
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: const Text(
                   'Ежедневное занятие',
-                  style: TextStyle(color: Color(0xFFC77DFF), fontSize: 12, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      color: Color(0xFFC77DFF),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold),
                 ),
               ),
 
-            if (_linkedItem != null && _linkedItem!.photoPath != null && File(_linkedItem!.photoPath!).existsSync())
+            if (_linkedItem != null &&
+                _linkedItem!.photoPath != null &&
+                File(_linkedItem!.photoPath!).existsSync())
               Padding(
                 padding: const EdgeInsets.only(bottom: 20),
                 child: ClipRRect(
@@ -251,7 +258,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ),
               ),
 
-            Text(_task.subtitle, style: const TextStyle(color: Colors.grey, fontSize: 16)),
+            Text(_task.subtitle,
+                style: const TextStyle(color: Colors.grey, fontSize: 16)),
 
             if (_task.hint != null) ...[
               const SizedBox(height: 12),
@@ -264,12 +272,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.lightbulb, color: Color(0xFFC77DFF), size: 18),
+                    const Icon(Icons.lightbulb,
+                        color: Color(0xFFC77DFF), size: 18),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _task.hint!,
-                        style: const TextStyle(color: Color(0xFFE0C3FC), fontSize: 13, height: 1.4),
+                        style: const TextStyle(
+                            color: Color(0xFFE0C3FC),
+                            fontSize: 13,
+                            height: 1.4),
                       ),
                     ),
                   ],
@@ -279,20 +291,29 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(30),
-              decoration: BoxDecoration(color: const Color(0xFF16161A), borderRadius: BorderRadius.circular(20)),
+              decoration: BoxDecoration(
+                  color: const Color(0xFF16161A),
+                  borderRadius: BorderRadius.circular(20)),
               child: Column(
                 children: [
-                  Text(_formatDuration(_elapsedSec), style: const TextStyle(fontSize: 48, fontWeight: FontWeight.w300, letterSpacing: 2)),
+                  Text(_formatDuration(_elapsedSec),
+                      style: const TextStyle(
+                          fontSize: 48,
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: 2)),
                   if (totalDuration > 0) ...[
                     const SizedBox(height: 10),
-                    Text('Осталось: ${_formatDuration(remaining)}', style: const TextStyle(color: Colors.grey)),
+                    Text('Осталось: ${_formatDuration(remaining)}',
+                        style: const TextStyle(color: Colors.grey)),
                     const SizedBox(height: 15),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
                       child: LinearProgressIndicator(
-                        value: progress, minHeight: 8,
+                        value: progress,
+                        minHeight: 8,
                         backgroundColor: Colors.white.withValues(alpha: 0.1),
-                        valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF9D4EDD)),
+                        valueColor: const AlwaysStoppedAnimation<Color>(
+                            Color(0xFF9D4EDD)),
                       ),
                     ),
                   ],
@@ -312,12 +333,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.finisherText != null)
               Container(
                 padding: const EdgeInsets.all(15),
-                decoration: BoxDecoration(color: const Color(0xFF9D4EDD).withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF9D4EDD).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(10)),
                 child: Row(
                   children: [
                     const Icon(Icons.info_outline, color: Color(0xFFC77DFF)),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(_task.finisherText!, style: const TextStyle(color: Color(0xFFC77DFF)))),
+                    Expanded(
+                        child: Text(_task.finisherText!,
+                            style: const TextStyle(
+                                color: Color(0xFFC77DFF)))),
                   ],
                 ),
               ),
@@ -325,7 +351,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.status == 'planned') ...[
               if (_showSafetyCheckbox)
                 CheckboxListTile(
-                  title: const Text('Я останавливаюсь немедленно при боли или дискомфорте'),
+                  title: const Text(
+                      'Я останавливаюсь немедленно при боли или дискомфорте'),
                   value: _safetyChecked,
                   activeColor: const Color(0xFF9D4EDD),
                   onChanged: (v) => setState(() => _safetyChecked = v!),
@@ -335,13 +362,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 width: double.infinity,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _safetyChecked ? const Color(0xFF9D4EDD) : Colors.grey,
+                    backgroundColor: _safetyChecked
+                        ? const Color(0xFF9D4EDD)
+                        : Colors.grey,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: _safetyChecked ? _startTask : null,
-                  child: const Text('▶ Начать задание', style: TextStyle(fontSize: 18)),
+                  child:
+                  const Text('▶ Начать задание', style: TextStyle(fontSize: 18)),
                 ),
               ),
             ] else if (_task.status == 'active') ...[
@@ -352,8 +383,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF9D4EDD),
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15)
-                      ),
+                          padding: const EdgeInsets.symmetric(vertical: 15)),
                       onPressed: _pauseTask,
                       child: Text(_isPaused ? '▶ Продолжить' : '⏸ Пауза'),
                     ),
@@ -362,12 +392,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
+                          backgroundColor:
+                          _canComplete ? Colors.green : Colors.grey,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15)
-                      ),
-                      onPressed: _completeTask,
-                      child: const Text('✓ Выполнено'),
+                          padding: const EdgeInsets.symmetric(vertical: 15)),
+                      onPressed: _canComplete ? _completeTask : null,
+                      child: Text(completeLabel),
                     ),
                   ),
                 ],
@@ -379,8 +409,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.redAccent,
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15)
-                  ),
+                      padding: const EdgeInsets.symmetric(vertical: 15)),
                   onPressed: _stopTask,
                   child: const Text('⏹ Стоп (штраф)'),
                 ),
@@ -392,8 +421,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF9D4EDD),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15)
-                  ),
+                      padding: const EdgeInsets.symmetric(vertical: 15)),
                   onPressed: _pauseTask,
                   child: const Text('▶ Продолжить', style: TextStyle(fontSize: 18)),
                 ),
@@ -404,12 +432,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.green,
+                          backgroundColor:
+                          _canComplete ? Colors.green : Colors.grey,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15)
-                      ),
-                      onPressed: _completeTask,
-                      child: const Text('✓ Выполнено'),
+                          padding: const EdgeInsets.symmetric(vertical: 15)),
+                      onPressed: _canComplete ? _completeTask : null,
+                      child: Text(completeLabel),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -418,8 +446,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(vertical: 15)
-                      ),
+                          padding: const EdgeInsets.symmetric(vertical: 15)),
                       onPressed: _stopTask,
                       child: const Text('⏹ Стоп'),
                     ),
@@ -427,6 +454,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 ],
               ),
             ],
+            const SizedBox(height: 12),
+            if (!_canComplete && totalDuration > 0 && _task.status != 'planned')
+              const Center(
+                child: Text(
+                  'Досрочное завершение отключено: дождись таймера, поставь на паузу или останови со штрафом',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ),
             if (_task.bpm != null) ...[
               const SizedBox(height: 20),
               SizedBox(
@@ -437,12 +473,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Color(0xFF9D4EDD)),
                       foregroundColor: const Color(0xFFC77DFF),
-                      padding: const EdgeInsets.symmetric(vertical: 15)
-                  ),
+                      padding: const EdgeInsets.symmetric(vertical: 15)),
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (_) => PacerScreen(bpm: _task.bpm!, durationSec: totalDuration > 0 ? remaining : 60)),
+                      MaterialPageRoute(
+                          builder: (_) => PacerScreen(
+                              bpm: _task.bpm!,
+                              durationSec:
+                              totalDuration > 0 ? remaining : 60)),
                     );
                   },
                 ),
@@ -456,13 +495,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _buildPointsBox(String label, String value, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      decoration: BoxDecoration(color: const Color(0xFF16161A), borderRadius: BorderRadius.circular(10)),
+      padding:
+      const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      decoration: BoxDecoration(
+          color: const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(10)),
       child: Column(
         children: [
-          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+          Text(label,
+              style: const TextStyle(color: Colors.grey, fontSize: 11)),
           const SizedBox(height: 5),
-          Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.bold)),
+          Text(value,
+              style: TextStyle(
+                  color: color, fontSize: 18, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -473,7 +518,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 class PacerScreen extends StatefulWidget {
   final int bpm;
   final int durationSec;
-  const PacerScreen({super.key, required this.bpm, required this.durationSec});
+  const PacerScreen(
+      {super.key, required this.bpm, required this.durationSec});
 
   @override
   State<PacerScreen> createState() => _PacerScreenState();
@@ -509,7 +555,8 @@ class _PacerScreenState extends State<PacerScreen> {
   @override
   Widget build(BuildContext context) {
     final remaining = widget.durationSec - _elapsedSec;
-    final animDuration = Duration(milliseconds: (60000 / widget.bpm).round() ~/ 2);
+    final animDuration =
+    Duration(milliseconds: (60000 / widget.bpm).round() ~/ 2);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -525,28 +572,38 @@ class _PacerScreenState extends State<PacerScreen> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFF9D4EDD).withValues(alpha: _isPulse ? 0.8 : 0.2),
+                      color: const Color(0xFF9D4EDD)
+                          .withValues(alpha: _isPulse ? 0.8 : 0.2),
                       blurRadius: _isPulse ? 50 : 10,
                       spreadRadius: _isPulse ? 15 : 0,
                     )
-                  ]
-              ),
+                  ]),
             ),
           ),
           Positioned(
-            top: 60, left: 30,
-            child: Text('${remaining > 0 ? remaining : 0}с', style: const TextStyle(fontSize: 24, color: Colors.white, fontWeight: FontWeight.bold)),
+            top: 60,
+            left: 30,
+            child: Text('${remaining > 0 ? remaining : 0}с',
+                style: const TextStyle(
+                    fontSize: 24,
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold)),
           ),
           Positioned(
-            top: 60, right: 30,
-            child: Text('${widget.bpm}/мин', style: const TextStyle(fontSize: 18, color: Colors.white70)),
+            top: 60,
+            right: 30,
+            child: Text('${widget.bpm}/мин',
+                style: const TextStyle(fontSize: 18, color: Colors.white70)),
           ),
           Positioned(
-            bottom: 100, left: 30,
-            child: Text('Тактов: $_tickCount', style: const TextStyle(fontSize: 16, color: Colors.white70)),
+            bottom: 100,
+            left: 30,
+            child: Text('Тактов: $_tickCount',
+                style: const TextStyle(fontSize: 16, color: Colors.white70)),
           ),
           Positioned(
-            bottom: 60, right: 30,
+            bottom: 60,
+            right: 30,
             child: IconButton(
               icon: const Icon(Icons.close, color: Colors.white, size: 32),
               onPressed: () => Navigator.pop(context),
