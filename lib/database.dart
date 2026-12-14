@@ -156,11 +156,7 @@ class DatabaseHelper {
     return await db.update('tasks', data, where: 'id = ?', whereArgs: [id]);
   }
 
-  Future<int> updateTaskStatus(int id, String status) async {
-    return updateTask(id, {'status': status});
-  }
-
-  /// Продление носимого задания: +время, +награда, +штраф.
+  /// Продление носимого задания: +время, +награда, +штраф + обновление подписи.
   Future<void> extendTask(int id, int addSec, int addReward) async {
     final db = await database;
     await db.rawUpdate(
@@ -168,6 +164,28 @@ class DatabaseHelper {
           'reward = reward + ?, penalty = penalty + ? WHERE id = ?',
       [addSec, addReward, addReward, id],
     );
+
+    final rows = await db.query('tasks', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isNotEmpty) {
+      final m = rows.first;
+      final totalSec = (m['duration_sec'] as int?) ?? 0;
+      final category = (m['category'] ?? '').toString();
+      final title = (m['title'] ?? '').toString().toLowerCase();
+      final slot = (m['slot'] ?? '').toString();
+      final isBelt = category == 'chastity' ||
+          title.contains('пояс') ||
+          slot == 'background';
+
+      if (isBelt) {
+        final days = (totalSec / 86400).ceil();
+        await db.update(
+          'tasks',
+          {'subtitle': 'Носить $days д'},
+          where: 'id = ?',
+          whereArgs: [id],
+        );
+      }
+    }
   }
 
   /// Автопровал в конце дня.

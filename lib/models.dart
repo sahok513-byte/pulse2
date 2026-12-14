@@ -43,6 +43,80 @@ class TaskItem {
     this.createdAt,
   });
 
+  // Удобные проверки статуса
+  bool get isDone => status == 'done';
+  bool get isActive => status == 'active' || status == 'paused' || status == 'planned';
+  bool get isTimed => durationSec != null && durationSec! > 0 && startedAt != null;
+
+  // Расчет прошедшего времени
+  Duration get elapsed {
+    if (!isTimed) return Duration.zero;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final endCalc = (status == 'paused' && pausedAt != null) ? pausedAt! : now;
+    final ms = (endCalc - startedAt!) - ((pausedTotalSec ?? 0) * 1000);
+    return Duration(milliseconds: ms < 0 ? 0 : ms);
+  }
+
+  // Расчет оставшегося времени
+  Duration get remaining {
+    if (!isTimed) return Duration.zero;
+    final total = Duration(seconds: durationSec!);
+    final left = total - elapsed;
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  // Прогресс от 0.0 до 1.0
+  double get progress {
+    if (!isTimed) return 0.0;
+    return (elapsed.inSeconds / durationSec!).clamp(0.0, 1.0);
+  }
+
+  TaskItem copyWith({
+    int? id,
+    String? title,
+    String? subtitle,
+    String? zone,
+    String? slot,
+    String? status,
+    int? reward,
+    int? penalty,
+    int? intensity,
+    int? itemId,
+    int? durationSec,
+    int? startedAt,
+    int? pausedTotalSec,
+    int? pausedAt,
+    int? bpm,
+    String? finisherText,
+    String? kind,
+    String? hint,
+    String? category,
+    int? createdAt,
+  }) {
+    return TaskItem(
+      id: id ?? this.id,
+      title: title ?? this.title,
+      subtitle: subtitle ?? this.subtitle,
+      zone: zone ?? this.zone,
+      slot: slot ?? this.slot,
+      status: status ?? this.status,
+      reward: reward ?? this.reward,
+      penalty: penalty ?? this.penalty,
+      intensity: intensity ?? this.intensity,
+      itemId: itemId ?? this.itemId,
+      durationSec: durationSec ?? this.durationSec,
+      startedAt: startedAt ?? this.startedAt,
+      pausedTotalSec: pausedTotalSec ?? this.pausedTotalSec,
+      pausedAt: pausedAt ?? this.pausedAt,
+      bpm: bpm ?? this.bpm,
+      finisherText: finisherText ?? this.finisherText,
+      kind: kind ?? this.kind,
+      hint: hint ?? this.hint,
+      category: category ?? this.category,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
+
   Map<String, dynamic> toMap() => {
     'id': id, 'title': title, 'subtitle': subtitle, 'zone': zone,
     'slot': slot, 'status': status, 'reward': reward, 'penalty': penalty,

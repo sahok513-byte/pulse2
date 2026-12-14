@@ -17,12 +17,15 @@ class TaskDetailScreen extends StatefulWidget {
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   late TaskItem _task;
   Timer? _timer;
+  Timer? _pacerTimer;
   int _elapsedSec = 0;
   bool _isPaused = false;
   bool _safetyChecked = false;
   bool _showSafetyCheckbox = true;
   int _totalPoints = 0;
   InventoryItem? _linkedItem;
+  bool _pacerFlash = false;
+  int _pacerTicks = 0;
 
   @override
   void initState() {
@@ -47,7 +50,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     _elapsedSec = elapsed < 0 ? 0 : elapsed;
     _isPaused = _task.status == 'paused';
-    if (_task.status == 'active') _startTimer();
+    if (_task.status == 'active') {
+      _startTimer();
+      _startPacer();
+    }
   }
 
   Future<void> _loadData() async {
@@ -75,31 +81,68 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   void _startTimer() {
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (mounted) setState(() => _elapsedSec++);
     });
   }
 
-  /// Вариант А: закрыть задание можно только когда таймер дошёл до конца.
-  /// Задания без таймера закрываются сразу.
+  void _startPacer() {
+    _pacerTimer?.cancel();
+    final bpm = _task.bpm;
+    if (bpm == null || bpm <= 0) return;
+    if (_task.status != 'active' || _isPaused) return;
+
+    final intervalMs = (60000 / bpm).round();
+    _pacerTimer = Timer.periodic(Duration(milliseconds: intervalMs), (_) {
+      if (!mounted) return;
+      if (_task.status != 'active' || _isPaused) return;
+      setState(() {
+        _pacerFlash = !_pacerFlash;
+        _pacerTicks++;
+      });
+    });
+  }
+
+  void _stopPacer() {
+    _pacerTimer?.cancel();
+    _pacerTimer = null;
+    _pacerFlash = false;
+  }
+
   bool get _canComplete {
     final d = _task.durationSec;
     if (d == null || d == 0) return true;
     return _elapsedSec >= d;
   }
 
-  TaskItem _copyTask(
-      {String? status, int? startedAt, int? pausedTotalSec, int? pausedAt}) {
+  TaskItem _copyTask({
+    String? status,
+    int? startedAt,
+    int? pausedTotalSec,
+    int? pausedAt,
+  }) {
     return TaskItem(
-      id: _task.id, title: _task.title, subtitle: _task.subtitle,
-      zone: _task.zone, slot: _task.slot, status: status ?? _task.status,
-      reward: _task.reward, penalty: _task.penalty,
-      intensity: _task.intensity, itemId: _task.itemId,
+      id: _task.id,
+      title: _task.title,
+      subtitle: _task.subtitle,
+      zone: _task.zone,
+      slot: _task.slot,
+      status: status ?? _task.status,
+      reward: _task.reward,
+      penalty: _task.penalty,
+      intensity: _task.intensity,
+      itemId: _task.itemId,
       durationSec: _task.durationSec,
       startedAt: startedAt ?? _task.startedAt,
       pausedTotalSec: pausedTotalSec ?? _task.pausedTotalSec,
-      pausedAt: pausedAt, bpm: _task.bpm, finisherText: _task.finisherText,
-      kind: _task.kind, hint: _task.hint, category: _task.category,
+      pausedAt: pausedAt,
+      bpm: _task.bpm,
+      finisherText: _task.finisherText,
+      kind: _task.kind,
+      hint: _task.hint,
+      category: _task.category,
+      createdAt: _task.createdAt,
     );
   }
 
@@ -112,11 +155,19 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       'paused_at': null,
     });
     setState(() {
-      _task = _copyTask(status: 'active', startedAt: startedAt, pausedTotalSec: 0);
+      _task = _copyTask(
+        status: 'active',
+        startedAt: startedAt,
+        pausedTotalSec: 0,
+        pausedAt: null,
+      );
       _elapsedSec = 0;
       _isPaused = false;
+      _pacerTicks = 0;
+      _pacerFlash = false;
     });
     _startTimer();
+    _startPacer();
   }
 
   void _pauseTask() async {
@@ -131,12 +182,18 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         'paused_at': null,
       });
       setState(() {
-        _task = _copyTask(status: 'active', pausedTotalSec: newPausedTotal);
+        _task = _copyTask(
+          status: 'active',
+          pausedTotalSec: newPausedTotal,
+          pausedAt: null,
+        );
         _isPaused = false;
       });
       _startTimer();
+      _startPacer();
     } else {
       _timer?.cancel();
+      _stopPacer();
       final pausedAt = DateTime.now().millisecondsSinceEpoch;
       await DatabaseHelper.instance.updateTask(_task.id!, {
         'status': 'paused',
@@ -151,13 +208,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   void _stopTask() async {
     _timer?.cancel();
+    _stopPacer();
     final progress = _task.durationSec != null && _task.durationSec! > 0
         ? (_elapsedSec / _task.durationSec!).clamp(0.0, 1.0)
         : 0.0;
     final penalty = (_task.penalty * (1 - progress)).round();
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'stopped');
     await DatabaseHelper.instance.addPointsLog(PointsLog(
-      taskId: _task.id!, delta: -penalty, reason: 'stopped',
+      taskId: _task.id!,
+      delta: -penalty,
+      reason: 'stopped',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     if (mounted) {
@@ -169,6 +229,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   void _completeTask() async {
     _timer?.cancel();
+    _stopPacer();
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: _task.id!,
@@ -197,23 +258,32 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _pacerTimer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final totalDuration = _task.durationSec ?? 0;
-    final progress =
-    totalDuration > 0 ? (_elapsedSec / totalDuration).clamp(0.0, 1.0) : 0.0;
-    final remaining =
-    totalDuration > 0 ? (totalDuration - _elapsedSec).clamp(0, totalDuration) : 0;
+    final progress = totalDuration > 0
+        ? (_elapsedSec / totalDuration).clamp(0.0, 1.0)
+        : 0.0;
+    final remaining = totalDuration > 0
+        ? (totalDuration - _elapsedSec).clamp(0, totalDuration)
+        : 0;
 
     final completeLabel = _canComplete
         ? '✓ Выполнено'
         : '⏳ ${_formatDuration(remaining)}';
 
+    final bool pacerActive =
+        _task.bpm != null && _task.status == 'active' && !_isPaused;
+
+    final Color bgColor =
+    (pacerActive && _pacerFlash) ? const Color(0xFF7B2CBF) : const Color(0xFF0F0F13);
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F0F13),
+      backgroundColor: bgColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -227,8 +297,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.kind == 'daily')
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
-                padding:
-                const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(8),
@@ -317,6 +386,17 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ),
                     ),
                   ],
+                  if (_task.bpm != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      'Ритм: ${_task.bpm}/мин · Тактов: $_pacerTicks',
+                      style: const TextStyle(
+                        color: Color(0xFFC77DFF),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -349,6 +429,33 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ),
             const SizedBox(height: 20),
             if (_task.status == 'planned') ...[
+              if (_task.bpm != null) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.timer),
+                    label: const Text('Тест ритма (60 сек, бесплатно)'),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFF9D4EDD)),
+                      foregroundColor: const Color(0xFFC77DFF),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PacerScreen(
+                            bpm: _task.bpm!,
+                            durationSec: 60,
+                            isTest: true,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               if (_showSafetyCheckbox)
                 CheckboxListTile(
                   title: const Text(
@@ -469,7 +576,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.flash_on),
-                  label: Text('Ритмовод ${_task.bpm}/мин'),
+                  label: Text('Открыть ритмовод (${_task.bpm}/мин)'),
                   style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Color(0xFF9D4EDD)),
                       foregroundColor: const Color(0xFFC77DFF),
@@ -478,10 +585,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                          builder: (_) => PacerScreen(
-                              bpm: _task.bpm!,
-                              durationSec:
-                              totalDuration > 0 ? remaining : 60)),
+                        builder: (_) => PacerScreen(
+                          bpm: _task.bpm!,
+                          durationSec: totalDuration > 0 ? remaining : 60,
+                          isTest: false,
+                        ),
+                      ),
                     );
                   },
                 ),
@@ -495,8 +604,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Widget _buildPointsBox(String label, String value, Color color) {
     return Container(
-      padding:
-      const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
       decoration: BoxDecoration(
           color: const Color(0xFF16161A),
           borderRadius: BorderRadius.circular(10)),
@@ -518,8 +626,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 class PacerScreen extends StatefulWidget {
   final int bpm;
   final int durationSec;
-  const PacerScreen(
-      {super.key, required this.bpm, required this.durationSec});
+  final bool isTest;
+
+  const PacerScreen({
+    super.key,
+    required this.bpm,
+    required this.durationSec,
+    this.isTest = false,
+  });
 
   @override
   State<PacerScreen> createState() => _PacerScreenState();
@@ -536,13 +650,12 @@ class _PacerScreenState extends State<PacerScreen> {
     super.initState();
     final intervalMs = (60000 / widget.bpm).round();
     _timer = Timer.periodic(Duration(milliseconds: intervalMs), (t) {
-      if (mounted) {
-        setState(() {
-          _isPulse = !_isPulse;
-          _tickCount++;
-          _elapsedSec = _tickCount * intervalMs ~/ 1000;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _isPulse = !_isPulse;
+        _tickCount++;
+        _elapsedSec = ((_tickCount * intervalMs) / 1000).floor();
+      });
     });
   }
 
@@ -554,7 +667,7 @@ class _PacerScreenState extends State<PacerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final remaining = widget.durationSec - _elapsedSec;
+    final remaining = (widget.durationSec - _elapsedSec).clamp(0, widget.durationSec);
     final animDuration =
     Duration(milliseconds: (60000 / widget.bpm).round() ~/ 2);
 
@@ -583,7 +696,7 @@ class _PacerScreenState extends State<PacerScreen> {
           Positioned(
             top: 60,
             left: 30,
-            child: Text('${remaining > 0 ? remaining : 0}с',
+            child: Text('${remaining}с',
                 style: const TextStyle(
                     fontSize: 24,
                     color: Colors.white,
@@ -595,6 +708,15 @@ class _PacerScreenState extends State<PacerScreen> {
             child: Text('${widget.bpm}/мин',
                 style: const TextStyle(fontSize: 18, color: Colors.white70)),
           ),
+          if (widget.isTest)
+            const Positioned(
+              top: 100,
+              left: 30,
+              child: Text(
+                'ТЕСТ · ничего не засчитывается',
+                style: TextStyle(fontSize: 13, color: Color(0xFFC77DFF)),
+              ),
+            ),
           Positioned(
             bottom: 100,
             left: 30,
@@ -602,9 +724,17 @@ class _PacerScreenState extends State<PacerScreen> {
                 style: const TextStyle(fontSize: 16, color: Colors.white70)),
           ),
           Positioned(
-            bottom: 60,
+            bottom: 50,
             right: 30,
-            child: IconButton(
+            child: widget.isTest
+                ? TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'Пропустить',
+                style: TextStyle(color: Color(0xFFC77DFF), fontSize: 16),
+              ),
+            )
+                : IconButton(
               icon: const Icon(Icons.close, color: Colors.white, size: 32),
               onPressed: () => Navigator.pop(context),
             ),

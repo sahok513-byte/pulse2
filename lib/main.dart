@@ -120,7 +120,6 @@ class _MainScreenState extends State<MainScreen> {
     const DiaryScreen(),
     const InventoryScreen(),
     const RewardsScreen(),
-    const StatsScreen(),
     const SettingsScreen(),
   ];
 
@@ -128,19 +127,50 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(child: _screens[_currentIndex]),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF16161A),
-        indicatorColor: const Color(0xFF9D4EDD).withValues(alpha: 0.3),
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.today_outlined), selectedIcon: Icon(Icons.today), label: 'Сегодня'),
-          NavigationDestination(icon: Icon(Icons.book_outlined), selectedIcon: Icon(Icons.book), label: 'Дневник'),
-          NavigationDestination(icon: Icon(Icons.checkroom_outlined), selectedIcon: Icon(Icons.checkroom), label: 'Гардероб'),
-          NavigationDestination(icon: Icon(Icons.redeem_outlined), selectedIcon: Icon(Icons.redeem), label: 'Награды'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Стата'),
-          NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Настройки'),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: const Color(0xFF16161A),
+          indicatorColor: const Color(0xFF9D4EDD).withOpacity(0.3),
+          height: 66,
+          labelTextStyle: WidgetStateProperty.all(
+            const TextStyle(fontSize: 10, fontWeight: FontWeight.w500),
+          ),
+        ),
+        child: NavigationBar(
+          backgroundColor: const Color(0xFF16161A),
+          indicatorColor: const Color(0xFF9D4EDD).withOpacity(0.3),
+          selectedIndex: _currentIndex,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          onDestinationSelected: (index) =>
+              setState(() => _currentIndex = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today),
+              label: 'Сегодня',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.book_outlined),
+              selectedIcon: Icon(Icons.book),
+              label: 'Дневник',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.checkroom_outlined),
+              selectedIcon: Icon(Icons.checkroom),
+              label: 'Гардероб',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.redeem_outlined),
+              selectedIcon: Icon(Icons.redeem),
+              label: 'Награды',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.settings_outlined),
+              selectedIcon: Icon(Icons.settings),
+              label: 'Настройки',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -191,8 +221,8 @@ class _TodayScreenState extends State<TodayScreen> {
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final lastDaily = prefs.getString('daily_date');
     if (lastDaily == todayStr) return;
-    final dailies = _generator.generateDailyTasks(
-        level: level, disabledCategories: disabled);
+    final dailies =
+    _generator.generateDailyTasks(level: level, disabledCategories: disabled);
     for (final d in dailies) {
       await DatabaseHelper.instance.addTask(d);
     }
@@ -212,11 +242,19 @@ class _TodayScreenState extends State<TodayScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      final disabledStr = prefs.getString('disabled_categories') ?? '';
+      // Читаем отключённые категории (новый ключ disabled_task_types + старый fallback)
       final disabled = <String, bool>{};
-      if (disabledStr.isNotEmpty) {
-        for (final k in disabledStr.split(',')) {
-          if (k.isNotEmpty) disabled[k] = true;
+      final disabledList = prefs.getStringList('disabled_task_types');
+      if (disabledList != null) {
+        for (final k in disabledList) {
+          disabled[k] = true;
+        }
+      } else {
+        final disabledStr = prefs.getString('disabled_categories') ?? '';
+        if (disabledStr.isNotEmpty) {
+          for (final k in disabledStr.split(',')) {
+            if (k.isNotEmpty) disabled[k] = true;
+          }
         }
       }
 
@@ -229,7 +267,9 @@ class _TodayScreenState extends State<TodayScreen> {
       final autoDone = failRes['autoDone'] ?? 0;
 
       // 2. Ежедневные задания
-      final level = prefs.getString('active_preset') ?? 'custom';
+      final level = prefs.getString('task_preset') ??
+          prefs.getString('active_preset') ??
+          'custom';
       await _ensureDailyTasks(prefs, level, disabled);
 
       final tasks = await DatabaseHelper.instance.getTasks();
@@ -254,7 +294,8 @@ class _TodayScreenState extends State<TodayScreen> {
           todayShift.shiftEnd != null) {
         final startParts = todayShift.shiftStart!.split(':');
         final endParts = todayShift.shiftEnd!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin =
+            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         final endMin = int.parse(endParts[0]) * 60 + int.parse(endParts[1]);
         final nowMin = now.hour * 60 + now.minute;
         if (endMin >= startMin) {
@@ -280,7 +321,8 @@ class _TodayScreenState extends State<TodayScreen> {
         final sleepHours = prefs.getInt('sleep_hours') ?? 8;
         final prepMin = prefs.getInt('prep_minutes') ?? 60;
         final startParts = tomorrowShift.shiftStart!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin =
+            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         var wake = startMin - prepMin;
         if (wake < 0) wake += 1440;
         var sleepMin = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
@@ -356,8 +398,8 @@ class _TodayScreenState extends State<TodayScreen> {
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    final earnedToday =
-    await DatabaseHelper.instance.getPointsForDate(todayStr, excludeDaily: true);
+    final earnedToday = await DatabaseHelper.instance
+        .getPointsForDate(todayStr, excludeDaily: true);
     if (earnedToday >= dailyLimit) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -369,7 +411,9 @@ class _TodayScreenState extends State<TodayScreen> {
     }
 
     final forceRare = prefs.getBool('force_rare') ?? false;
-    final level = prefs.getString('active_preset') ?? 'custom';
+    final level = prefs.getString('task_preset') ??
+        prefs.getString('active_preset') ??
+        'custom';
 
     final result = _generator.generateTask(
       activeTasks: _tasks,
@@ -386,8 +430,8 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content:
-            Text('Нет доступных заданий (все слоты заняты или категории отключены)')),
+            content: Text(
+                'Нет доступных заданий (все слоты заняты или категории отключены)')),
       );
       return;
     }
@@ -482,7 +526,7 @@ class _TodayScreenState extends State<TodayScreen> {
         onRefresh: _loadAll,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20.0),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -516,7 +560,9 @@ class _TodayScreenState extends State<TodayScreen> {
                                 fontWeight: FontWeight.w300,
                                 letterSpacing: 1.5)),
                         Text(
-                          _isWorkMode ? 'На работе' : 'Свободное время',
+                          _isWorkMode
+                              ? 'На работе'
+                              : 'Свободное время',
                           style: TextStyle(
                             color: _isWorkMode
                                 ? Colors.orangeAccent
@@ -544,19 +590,30 @@ class _TodayScreenState extends State<TodayScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+
+              // 4 КУБА 2x2
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 1.6,
                 children: [
-                  _buildStatChip(Icons.star, '$_totalPoints', 'Баллы'),
-                  _buildStatChip(Icons.local_fire_department, '$_streak',
-                      'Стрик'),
-                  _buildStatChip(
+                  _buildStatCube(Icons.star, '$_totalPoints', 'Баллы',
+                      const Color(0xFFC77DFF)),
+                  _buildStatCube(
+                      Icons.local_fire_department,
+                      '$_streak',
+                      'Стрик',
+                      const Color(0xFFFF7A59)),
+                  _buildStatCube(
                       Icons.layers,
                       '${_tasks.where((t) => (t.status == 'planned' || t.status == 'active') && t.kind != 'daily').length}/$_maxConcurrent',
-                      'Активно'),
-                  _buildStatChip(
-                      Icons.inventory, '${_inventory.length}', 'Предметов'),
+                      'Активно',
+                      const Color(0xFF9D4EDD)),
+                  _buildStatCube(Icons.inventory, '${_inventory.length}',
+                      'Предметов', const Color(0xFFC77DFF)),
                 ],
               ),
               const SizedBox(height: 25),
@@ -587,20 +644,21 @@ class _TodayScreenState extends State<TodayScreen> {
                 const SizedBox(height: 10),
                 ..._tasks
                     .where((t) =>
-                (t.status == 'active' || t.status == 'paused') &&
+                (t.status == 'active' ||
+                    t.status == 'paused') &&
                     t.kind != 'daily')
                     .map((t) => _buildTaskCard(t)),
                 const SizedBox(height: 20),
               ],
-              if (_tasks.any(
-                      (t) => t.status == 'planned' && t.kind != 'daily')) ...[
+              if (_tasks.any((t) =>
+              t.status == 'planned' && t.kind != 'daily')) ...[
                 const Text('Запланировано',
                     style: TextStyle(
                         fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 ..._tasks
-                    .where(
-                        (t) => t.status == 'planned' && t.kind != 'daily')
+                    .where((t) =>
+                t.status == 'planned' && t.kind != 'daily')
                     .map((t) => _buildTaskCard(t)),
                 const SizedBox(height: 20),
               ],
@@ -632,27 +690,33 @@ class _TodayScreenState extends State<TodayScreen> {
     );
   }
 
-  Widget _buildStatChip(IconData icon, String text, String label) {
+  Widget _buildStatCube(IconData icon, String value, String label, Color color) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: const Color(0xFF16161A),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.08)),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Icon(icon, color: color, size: 24),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Icon(icon, color: const Color(0xFFC77DFF), size: 18),
-              const SizedBox(width: 5),
-              Text(text,
+              Text(value,
                   style: const TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold)),
+                      fontSize: 22, fontWeight: FontWeight.bold)),
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Text(label,
+                    style: const TextStyle(fontSize: 13, color: Colors.grey)),
+              ),
             ],
           ),
-          const SizedBox(height: 3),
-          Text(label,
-              style: const TextStyle(fontSize: 11, color: Colors.grey)),
         ],
       ),
     );
@@ -680,7 +744,7 @@ class _TodayScreenState extends State<TodayScreen> {
           border: isActive
               ? Border.all(color: const Color(0xFF9D4EDD), width: 1.5)
               : isDone
-              ? Border.all(color: Colors.green.withValues(alpha: 0.3))
+              ? Border.all(color: Colors.green.withOpacity(0.3))
               : null,
         ),
         child: Row(
@@ -713,8 +777,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   ),
                   const SizedBox(height: 3),
                   Text(task.subtitle,
-                      style: const TextStyle(
-                          fontSize: 12, color: Colors.grey)),
+                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
                   if (task.finisherText != null)
                     Text('→ ${task.finisherText}',
                         style: const TextStyle(
