@@ -16,6 +16,7 @@ String formatDurationRu(Duration d, {bool compact = false}) {
 
   if (compact) {
     if (years > 0) return months > 0 ? '$yearsг $monthsм' : '$yearsг $daysд';
+    if (months > 0) return days > 0 ? '$yearsг $monthsм' : '$yearsг $daysд';
     if (days > 0) return hours > 0 ? '$daysд $hoursч' : '$daysд';
     if (hours > 0) return minutes > 0 ? '$hoursч $minutesм' : '$hoursч';
     if (minutes > 0) return seconds > 0 ? '$minutesм $secondsс' : '$minutesм';
