@@ -31,6 +31,8 @@ class TaskItem {
   final String? comboKey;
   final String? comboMembers;
   final int slotCost;
+  final String? hypnoMembers;
+  final int? hypnoDurationSec;
 
   TaskItem({
     this.id,
@@ -63,6 +65,8 @@ class TaskItem {
     this.comboKey,
     this.comboMembers,
     this.slotCost = 1,
+    this.hypnoMembers,
+    this.hypnoDurationSec,
   });
 
   static const Set<String> _rhythmic = {
@@ -83,6 +87,16 @@ class TaskItem {
   bool get isBeltOrBg => category == 'chastity' || slot == 'background';
   bool get needsCheck => isActive && isBeltOrBg;
   bool get isCombo => comboKey != null && comboKey!.isNotEmpty;
+  bool get isHypno => kind == 'hypno' || category == 'hypno';
+
+  List<int> get hypnoMemberIds {
+    if (hypnoMembers == null || hypnoMembers!.isEmpty) return const [];
+    return hypnoMembers!
+        .split(',')
+        .map((e) => int.tryParse(e.trim()))
+        .whereType<int>()
+        .toList();
+  }
 
   Map<String, dynamic>? get checkConditionData {
     final raw = checkCondition;
@@ -206,6 +220,8 @@ class TaskItem {
         'combo_key': comboKey,
         'combo_members': comboMembers,
         'slot_cost': slotCost,
+        'hypno_members': hypnoMembers,
+        'hypno_duration_sec': hypnoDurationSec,
       };
 
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
@@ -239,6 +255,8 @@ class TaskItem {
         comboKey: m['combo_key'],
         comboMembers: m['combo_members'],
         slotCost: m['slot_cost'] ?? 1,
+        hypnoMembers: m['hypno_members'],
+        hypnoDurationSec: m['hypno_duration_sec'],
       );
 }
 
