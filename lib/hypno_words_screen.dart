@@ -12,6 +12,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
   bool _enabled = false;
   String _category = 'general';
   List<String> _words = [];
+  bool _hasCustom = false;
 
   static const Map<String, String> _categories = {
     'general': 'Общие',
@@ -66,31 +67,43 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
     _load();
   }
 
+  List<String> _parseWords(String raw) {
+    return raw
+        .split(RegExp(r'[\n|]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
 
+    final hasKey = prefs.containsKey('hypno_custom');
     String raw = '';
-    try {
-      final v = prefs.get('hypno_custom');
-      if (v is List) {
-        raw = v.map((e) => e.toString()).join('\n');
-      } else if (v is String) {
-        raw = v;
+    if (hasKey) {
+      try {
+        final v = prefs.get('hypno_custom');
+        if (v is List) {
+          raw = v.map((e) => e.toString()).join('\n');
+        } else if (v is String) {
+          raw = v;
+        }
+      } catch (_) {
+        try {
+          raw = prefs.getString('hypno_custom') ?? '';
+        } catch (_) {
+          raw = '';
+        }
       }
-    } catch (_) {
-      raw = '';
     }
 
+    final custom = _parseWords(raw);
     setState(() {
       _enabled = prefs.getBool('hypno_enabled') ?? false;
       _category = prefs.getString('hypno_category') ?? 'general';
-      final custom = raw
-          .split(RegExp(r'[\n|]+'))
-          .map((e) => e.trim())
-          .where((e) => e.isNotEmpty)
-          .toList();
-      _words = custom.isNotEmpty
+      _hasCustom = hasKey;
+      _words = hasKey
           ? custom
           : List<String>.from(_defaults[_category] ?? _defaults['general']!);
     });
@@ -100,12 +113,17 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('hypno_enabled', _enabled);
     await prefs.setString('hypno_category', _category);
-    await prefs.setString('hypno_custom', _words.join('\n'));
+    if (_hasCustom) {
+      await prefs.setString('hypno_custom', _words.join('\n'));
+    } else {
+      await prefs.remove('hypno_custom');
+    }
   }
 
   Future<void> _deleteWord(int index) async {
     setState(() {
       _words.removeAt(index);
+      _hasCustom = true;
     });
     await _save();
   }
@@ -175,11 +193,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () {
-                      final list = ctrl.text
-                          .split(RegExp(r'[\n|]+'))
-                          .map((e) => e.trim())
-                          .where((e) => e.isNotEmpty)
-                          .toList();
+                      final list = _parseWords(ctrl.text);
                       Navigator.pop(ctx, list);
                     },
                     style: ElevatedButton.styleFrom(
@@ -201,6 +215,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
     );
     if (added == null || added.isEmpty) return;
     setState(() {
+      _hasCustom = true;
       for (final w in added) {
         if (!_words.contains(w)) _words.add(w);
       }
@@ -211,7 +226,9 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
   Future<void> _selectCategory(String cat) async {
     setState(() {
       _category = cat;
-      _words = List<String>.from(_defaults[cat] ?? _defaults['general']!);
+      if (!_hasCustom) {
+        _words = List<String>.from(_defaults[cat] ?? _defaults['general']!);
+      }
     });
     await _save();
   }
@@ -312,46 +329,52 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
             style: TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: List.generate(_words.length, (i) {
-              final w = _words[i];
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF5B2E7F),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFF9D4EDD)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.check, size: 15, color: Colors.white),
-                    const SizedBox(width: 6),
-                    Text(
-                      w,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
+          if (_words.isEmpty)
+            const Text(
+              'Список пуст. Добавь слова через «+».',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(_words.length, (i) {
+                final w = _words[i];
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF5B2E7F),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: const Color(0xFF9D4EDD)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.check, size: 15, color: Colors.white),
+                      const SizedBox(width: 6),
+                      Text(
+                        w,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    GestureDetector(
-                      onTap: () => _deleteWord(i),
-                      child: const Icon(
-                        Icons.close,
-                        size: 14,
-                        color: Colors.white70,
+                      const SizedBox(width: 4),
+                      GestureDetector(
+                        onTap: () => _deleteWord(i),
+                        child: const Icon(
+                          Icons.close,
+                          size: 14,
+                          color: Colors.white70,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ),
+                    ],
+                  ),
+                );
+              }),
+            ),
         ],
       ),
     );
