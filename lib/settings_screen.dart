@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_icon_service.dart';
+import 'challeng_engine.dart';
 import 'database.dart';
 import 'hypno_words_screen.dart';
 import 'reports_history_screen.dart';
@@ -28,6 +29,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _sleepHours = 8;
   int _checkIntervalMin = 1440;
   Set<String> _disabled = {};
+
+  bool _challengBody = true;
+  bool _challengFace = false;
+  Set<String> _disabledPlaces = ChallengEngine.defaultDisabledPlaces();
 
   static const List<Map<String, dynamic>> _categories = [
     {'key': 'water', 'title': 'Вода'},
@@ -139,6 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    final placesList = prefs.getStringList('challeng_disabled_places');
     setState(() {
       _taskPreset = prefs.getString('task_preset') ?? 'max';
       _maxTasks = prefs.getInt('max_tasks') ?? 5;
@@ -152,6 +158,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
       _checkIntervalMin = prefs.getInt('check_interval_min') ?? 1440;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
+
+      _challengBody = prefs.getBool('challeng_body_inscription') ?? true;
+      _challengFace = prefs.getBool('challeng_face') ?? false;
+      _disabledPlaces = placesList != null
+          ? placesList.toSet()
+          : ChallengEngine.defaultDisabledPlaces();
+
       _isLoading = false;
     });
   }
@@ -173,6 +186,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList('disabled_task_types', _disabled.toList());
+  }
+
+  Future<void> _togglePlace(String key) async {
+    setState(() {
+      if (_disabledPlaces.contains(key)) {
+        _disabledPlaces.remove(key);
+      } else {
+        _disabledPlaces.add(key);
+      }
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(
+        'challeng_disabled_places', _disabledPlaces.toList());
   }
 
   Future<void> _selectPreset(String preset, int slots) async {
@@ -252,6 +278,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       await DatabaseHelper.instance.updateTask(t.id!, {
         'check_deadline': nowMs - 1000,
         'last_check_at': nowMs - ((t.checkIntervalSec ?? 86400) + 10) * 1000,
+        'check_condition': null,
       });
     }
     if (mounted) {
@@ -271,6 +298,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
     final enabledCount = _categories.length - _disabled.length;
+    final totalPlaces =
+        ChallengEngine.basePlaces.length + ChallengEngine.extremePlaces.length;
+    final enabledPlacesCount = totalPlaces - _disabledPlaces.length;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -588,6 +618,107 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const Divider(color: Colors.white10),
+          _sectionTitle('Челлендж-отчёты'),
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161A),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.shield_outlined,
+                    size: 18, color: Color(0xFFC77DFF)),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Фото хранятся только на устройстве. Оценивай риски и не делай фото в опасных местах.',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Надписи на теле'),
+            subtitle: const Text(
+              'Разрешить условия с надписью на теле (недоступно для экстремальных мест)',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            value: _challengBody,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _challengBody = v);
+              _save('challeng_body_inscription', v);
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Открытое лицо'),
+            subtitle: const Text(
+              'Разрешить условия с фото без маскировки лица',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            value: _challengFace,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _challengFace = v);
+              _save('challeng_face', v);
+            },
+          ),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            childrenPadding: const EdgeInsets.only(top: 8),
+            title: Text(
+              'Места для отчётов\n(включено: $enabledPlacesCount из $totalPlaces)',
+              style: const TextStyle(
+                color: Color(0xFFC77DFF),
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+              ),
+            ),
+            iconColor: const Color(0xFFC77DFF),
+            collapsedIconColor: Colors.grey,
+            shape: const Border(),
+            collapsedShape: const Border(),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'Базовые места',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: ChallengEngine.basePlaces.entries.map((entry) {
+                  final enabled = !_disabledPlaces.contains(entry.key);
+                  return _placeChip(entry.key, entry.value, enabled, false);
+                }).toList(),
+              ),
+              const Padding(
+                padding: EdgeInsets.only(top: 14, bottom: 8),
+                child: Text(
+                  'Экстремальные места (по умолчанию выкл)',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: ChallengEngine.extremePlaces.entries.map((entry) {
+                  final enabled = !_disabledPlaces.contains(entry.key);
+                  return _placeChip(entry.key, entry.value, enabled, true);
+                }).toList(),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white10),
           _sectionTitle('Баллы и задания'),
           _sliderTile(
             title: 'Одновременные задания',
@@ -636,7 +767,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Вечернее напоминание'),
             subtitle: Text(
               'Каждый день в $_notifHour:00',
-              style: const TextStyle(fontSize: 12, color: Colors.grey),
+              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
             value: _notifEnabled,
             activeColor: const Color(0xFF9D4EDD),
@@ -659,6 +790,47 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _placeChip(String key, String title, bool enabled, bool extreme) {
+    final activeColor =
+        extreme ? const Color(0xFF7A2E2E) : const Color(0xFF5B2E7F);
+    final borderColor =
+        extreme ? Colors.redAccent.withValues(alpha: 0.7) : const Color(0xFF9D4EDD);
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: () => _togglePlace(key),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: enabled ? activeColor : const Color(0xFF222228),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: enabled ? borderColor : Colors.white12,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              enabled ? Icons.check : Icons.circle_outlined,
+              size: 15,
+              color: enabled ? Colors.white : Colors.grey,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                color: enabled ? Colors.white : Colors.grey,
+                fontWeight: enabled ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
