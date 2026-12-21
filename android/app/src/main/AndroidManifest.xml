@@ -26,7 +26,6 @@
                 android:resource="@style/NormalTheme" />
         </activity>
 
-        <!-- 1. Базовая: Пульс -->
         <activity-alias
             android:name=".AliasPulse"
             android:enabled="true"
@@ -40,7 +39,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 2. Скрытная: Заметки -->
         <activity-alias
             android:name=".AliasNotes"
             android:enabled="false"
@@ -54,13 +52,12 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 3. Нейтральная: Календарь -->
         <activity-alias
             android:name=".AliasCalendar"
             android:enabled="false"
             android:exported="true"
             android:label="Календарь"
-            android:icon="@android:drawable/ic_menu_my_calendar"
+            android:icon="@drawable/ic_launcher_calendar"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -68,13 +65,12 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- 4. Нейтральная: Утилиты -->
         <activity-alias
             android:name=".AliasUtilities"
             android:enabled="false"
             android:exported="true"
             android:label="Утилиты"
-            android:icon="@android:drawable/ic_menu_manage"
+            android:icon="@drawable/ic_launcher_utilities"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -82,7 +78,6 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- Виджет -->
         <receiver
             android:name=".PulseWidget"
             android:exported="true">
@@ -97,7 +92,6 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
-        <!-- Уведомления -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver"
             android:exported="false" />
