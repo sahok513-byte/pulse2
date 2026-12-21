@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'database.dart';
 import 'models.dart';
 import 'generator.dart';
+import 'combo_engine.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -84,7 +85,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final shifts = await DatabaseHelper.instance.getSchedule();
     final shift = shifts.firstWhere(
-          (s) => s.date == todayStr,
+      (s) => s.date == todayStr,
       orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
     );
     if (shift.isDayOff ||
@@ -106,7 +107,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   Future<void> _buyReroll() async {
     final tasks = await DatabaseHelper.instance.getTasks();
     final planned =
-    tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+        tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
       _snack('Нет запланированных заданий для переброса');
       return;
@@ -124,6 +125,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     }
     final atWork = await _isAtWorkNow(prefs);
     final activeForGen = tasks.where((t) => t.id != target.id).toList();
+    final forceRare = prefs.getBool('force_rare') ?? false;
 
     final result = _generator.generateTask(
       activeTasks: activeForGen,
@@ -132,6 +134,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       workMode: prefs.getString('work_mode_type') ?? 'base',
       maxConcurrent: prefs.getInt('max_tasks') ?? 5,
       disabledCategories: disabled,
+      forceRare: forceRare,
       level: prefs.getString('active_preset') ?? 'custom',
     );
     if (result == null) {
@@ -144,16 +147,48 @@ class _RewardsScreenState extends State<RewardsScreen> {
     }
     if (!await _confirm('Переброс задания', 30)) return;
 
+    if (forceRare) {
+      await prefs.setBool('force_rare', false);
+    }
+
     await DatabaseHelper.instance.addPointsLog(PointsLog(
-      taskId: 0, delta: -30, reason: 'spend_reroll',
+      taskId: 0,
+      delta: -30,
+      reason: 'spend_reroll',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
 
-    if (result.extendTaskId != null) {
+    if (result.combo != null) {
+      final combo = result.combo!;
+      if (combo.mergeTaskId != null) {
+        final data = <String, dynamic>{
+          'title': combo.title,
+          'kind': 'combo',
+          'combo_key': combo.key,
+          'combo_members': combo.members.join(','),
+          'slot_cost': combo.slotCost,
+          'reward': combo.reward,
+          'penalty': combo.penalty,
+          'bpm': combo.bpm,
+        };
+        if (combo.durationSec > 0) {
+          data['duration_sec'] = combo.durationSec;
+          data['subtitle'] = ComboEngine.formatDuration(combo.durationSec);
+        }
+        await DatabaseHelper.instance.updateTask(combo.mergeTaskId!, data);
+      }
+      for (final delId in combo.idsToDelete) {
+        await DatabaseHelper.instance.deleteTask(delId);
+      }
+      if (target.id != null) {
+        await DatabaseHelper.instance.deleteTask(target.id!);
+      }
+      _snack('Переброс собрал комбо: ${combo.title}');
+    } else if (result.extendTaskId != null) {
       await DatabaseHelper.instance
           .extendTask(result.extendTaskId!, result.addSec, result.addReward);
       _snack('Переброс превратился в продление: ${result.message}');
-    } else {
+    } else if (result.newTask != null) {
       final m = result.newTask!.toMap();
       m.remove('id');
       await DatabaseHelper.instance.updateTask(target.id!, m);
@@ -165,7 +200,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   Future<void> _buySkip() async {
     final tasks = await DatabaseHelper.instance.getTasks();
     final planned =
-    tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
+        tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
       _snack('Нет запланированных заданий');
       return;
@@ -178,7 +213,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
     if (!await _confirm('Отмена без штрафа', 50)) return;
 
     await DatabaseHelper.instance.addPointsLog(PointsLog(
-      taskId: target.id ?? 0, delta: -50, reason: 'spend_skip',
+      taskId: target.id ?? 0,
+      delta: -50,
+      reason: 'spend_skip',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     await DatabaseHelper.instance.updateTaskStatus(target.id!, 'stopped');
@@ -196,7 +233,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('force_rare', true);
     await DatabaseHelper.instance.addPointsLog(PointsLog(
-      taskId: 0, delta: -100, reason: 'spend_rare',
+      taskId: 0,
+      delta: -100,
+      reason: 'spend_rare',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     _snack('Следующее сгенерированное задание будет редким');
@@ -314,10 +353,83 @@ class _RewardsScreenState extends State<RewardsScreen> {
         .millisecondsSinceEpoch;
     await prefs.setInt('freedom_until', until);
     await DatabaseHelper.instance.addPointsLog(PointsLog(
-      taskId: 0, delta: -price, reason: 'spend_freedom',
+      taskId: 0,
+      delta: -price,
+      reason: 'spend_freedom',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     _snack('$label активировано');
+    _load();
+  }
+
+  Future<void> _buyCheckReroll() async {
+    final tasks = await DatabaseHelper.instance.getTasks();
+    TaskItem? belt;
+    for (final t in tasks) {
+      if (t.isBeltOrBg && (t.status == 'active' || t.status == 'paused')) {
+        belt = t;
+        break;
+      }
+    }
+    if (belt == null || belt.id == null) {
+      _snack('Активный пояс не найден');
+      return;
+    }
+    if ((belt.checkRerollsLeft ?? 0) >= 3) {
+      _snack('У пояса уже максимум рероллов');
+      return;
+    }
+    if (_points < 40) {
+      _snack('Не хватает баллов: нужно 40, есть $_points');
+      return;
+    }
+    if (!await _confirm('Сброс реролов проверки', 40)) return;
+
+    await DatabaseHelper.instance.updateTask(belt.id!, {
+      'check_rerolls_left': 3,
+    });
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: belt.id!,
+      delta: -40,
+      reason: 'spend_check_reroll',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    _snack('Рероллы проверки восстановлены (3)');
+    _load();
+  }
+
+  Future<void> _buyCheckDelay() async {
+    final tasks = await DatabaseHelper.instance.getTasks();
+    TaskItem? belt;
+    for (final t in tasks) {
+      if (t.isBeltOrBg && (t.status == 'active' || t.status == 'paused')) {
+        belt = t;
+        break;
+      }
+    }
+    if (belt == null || belt.id == null) {
+      _snack('Активный пояс не найден');
+      return;
+    }
+    if (_points < 60) {
+      _snack('Не хватает баллов: нужно 60, есть $_points');
+      return;
+    }
+    if (!await _confirm('Отсрочка проверки пояса', 60)) return;
+
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final base = belt.checkDeadline ?? nowMs;
+    final newDeadline = base + 12 * 3600 * 1000;
+    await DatabaseHelper.instance.updateTask(belt.id!, {
+      'check_deadline': newDeadline,
+    });
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: belt.id!,
+      delta: -60,
+      reason: 'spend_check_delay',
+      timestamp: nowMs,
+    ));
+    _snack('Дедлайн фото-отчёта сдвинут на 12 часов');
     _load();
   }
 
@@ -328,82 +440,83 @@ class _RewardsScreenState extends State<RewardsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text('Награды',
-              style: TextStyle(
-                  fontSize: 28, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: const Color(0xFF16161A),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
+              padding: const EdgeInsets.all(20),
               children: [
-                const Icon(Icons.star,
-                    color: Color(0xFFC77DFF), size: 32),
-                const SizedBox(width: 12),
-                Text('$_points',
-                    style: const TextStyle(
-                        fontSize: 32, fontWeight: FontWeight.bold)),
-                const SizedBox(width: 8),
-                const Text('баллов',
-                    style: TextStyle(
-                        color: Colors.grey, fontSize: 16)),
-              ],
-            ),
-          ),
-          if (_freedomActive)
-            Container(
-              margin: const EdgeInsets.only(top: 12),
-              padding: const EdgeInsets.all(15),
-              decoration: BoxDecoration(
-                color: const Color(0xFF9D4EDD).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.beach_access,
-                      color: Color(0xFFC77DFF)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Свобода ещё ${_freedomLeft()} — новые задания не выдаются',
-                      style:
-                      const TextStyle(color: Color(0xFFC77DFF)),
+                const Text('Награды',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16161A),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.star, color: Color(0xFFC77DFF), size: 32),
+                      const SizedBox(width: 12),
+                      Text('$_points',
+                          style: const TextStyle(
+                              fontSize: 32, fontWeight: FontWeight.bold)),
+                      const SizedBox(width: 8),
+                      const Text('баллов',
+                          style: TextStyle(color: Colors.grey, fontSize: 16)),
+                    ],
+                  ),
+                ),
+                if (_freedomActive)
+                  Container(
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF9D4EDD).withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.beach_access, color: Color(0xFFC77DFF)),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Свобода ещё ${_freedomLeft()} — новые задания не выдаются',
+                            style: const TextStyle(color: Color(0xFFC77DFF)),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                const SizedBox(height: 20),
+                _buildRewardCard(Icons.casino, 'Переброс задания',
+                    'Заменить последнее запланированное задание новым', 30, _buyReroll),
+                _buildRewardCard(Icons.block, 'Отмена без штрафа',
+                    'Убрать запланированное задание, штраф не списывается', 50, _buySkip),
+                _buildRewardCard(Icons.auto_awesome, 'Редкое задание',
+                    'Следующее задание будет редким (×1.5 баллов)', 100, _buyRare),
+                _buildRewardCard(Icons.nights_stay, 'Вечер свободы',
+                    '12 часов без новых заданий', 150,
+                    () => _buyFreedom(12, 150, 'Вечер свободы')),
+                _buildRewardCard(Icons.beach_access, 'День свободы',
+                    '24 часа без новых заданий', 400,
+                    () => _buyFreedom(24, 400, 'День свободы')),
+                _buildRewardCard(Icons.ac_unit, 'Заморозка стрика',
+                    'Защищает стрик от сброса', 50, _buyFreezeStreak),
+                _buildRewardCard(Icons.skip_next, 'Пропуск ежедневки',
+                    'Ежедневные задания на сегодня не генерируются', 40,
+                    _buyDailySkip),
+                _buildRewardCard(Icons.money_off, 'Снятие штрафа',
+                    'Возвращает последнюю отрицательную запись', 60,
+                    _buyRefundPenalty),
+                _buildRewardCard(Icons.refresh, 'Сброс реролов проверки',
+                    'Восстановить 3 реролла условия для активного пояса', 40,
+                    _buyCheckReroll),
+                _buildRewardCard(Icons.schedule, 'Отсрочка проверки пояса',
+                    'Сдвинуть дедлайн фото-отчёта на 12 часов', 60,
+                    _buyCheckDelay),
+                _buildRewardCard(Icons.add_box, 'Дополнительный слот',
+                    'Добавляет слот до полуночи', 75, _buyExtraSlot),
+                const SizedBox(height: 40),
+              ],
             ),
-          const SizedBox(height: 20),
-          _buildRewardCard(Icons.casino, 'Переброс задания',
-              'Заменить последнее запланированное задание новым', 30, _buyReroll),
-          _buildRewardCard(Icons.block, 'Отмена без штрафа',
-              'Убрать запланированное задание, штраф не списывается', 50, _buySkip),
-          _buildRewardCard(Icons.auto_awesome, 'Редкое задание',
-              'Следующее задание будет редким (×1.5 баллов)', 100, _buyRare),
-          _buildRewardCard(Icons.nights_stay, 'Вечер свободы',
-              '12 часов без новых заданий', 150,
-                  () => _buyFreedom(12, 150, 'Вечер свободы')),
-          _buildRewardCard(Icons.beach_access, 'День свободы',
-              '24 часа без новых заданий', 400,
-                  () => _buyFreedom(24, 400, 'День свободы')),
-          _buildRewardCard(Icons.ac_unit, 'Заморозка стрика',
-              'Защищает стрик от сброса', 50, _buyFreezeStreak),
-          _buildRewardCard(Icons.skip_next, 'Пропуск ежедневки',
-              'Ежедневные задания на сегодня не генерируются', 40,
-              _buyDailySkip),
-          _buildRewardCard(Icons.money_off, 'Снятие штрафа',
-              'Возвращает последнюю отрицательную запись', 60,
-              _buyRefundPenalty),
-          _buildRewardCard(Icons.add_box, 'Дополнительный слот',
-              'Добавляет слот до полуночи', 75, _buyExtraSlot),
-          const SizedBox(height: 40),
-        ],
-      ),
     );
   }
 
@@ -439,14 +552,12 @@ class _RewardsScreenState extends State<RewardsScreen> {
                           fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 4),
                   Text(desc,
-                      style: const TextStyle(
-                          color: Colors.grey, fontSize: 12)),
+                      style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
                 color: affordable
                     ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
@@ -458,15 +569,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
                 children: [
                   Icon(Icons.star,
                       size: 14,
-                      color: affordable
-                          ? const Color(0xFFC77DFF)
-                          : Colors.grey),
+                      color: affordable ? const Color(0xFFC77DFF) : Colors.grey),
                   const SizedBox(width: 4),
                   Text('$price',
                       style: TextStyle(
-                        color: affordable
-                            ? const Color(0xFFC77DFF)
-                            : Colors.grey,
+                        color: affordable ? const Color(0xFFC77DFF) : Colors.grey,
                         fontWeight: FontWeight.bold,
                       )),
                 ],
