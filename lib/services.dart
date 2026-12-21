@@ -276,7 +276,6 @@ Future<void> checkAchievements() async {
   final db = DatabaseHelper.instance;
   final tasks = await db.getTasks();
   final done = tasks.where((t) => t.status == 'done').toList();
-  if (done.isEmpty) return;
 
   final prefs = await SharedPreferences.getInstance();
   final streak = prefs.getInt('streak_count') ?? 0;
@@ -314,5 +313,23 @@ Future<void> checkAchievements() async {
   // Проверка пояса
   if (done.any((t) => t.isBeltOrBg && t.lastCheckAt != null)) {
     await db.unlockAchievement('belt_check');
+  }
+
+  // Челлендж-отчёты
+  final reports = prefs.getInt('challeng_reports_count') ?? 0;
+  if (reports >= 1) await db.unlockAchievement('first_report');
+  if (reports >= 10) await db.unlockAchievement('challenger_10');
+
+  if ((prefs.getInt('challeng_extreme_count') ?? 0) >= 1) {
+    await db.unlockAchievement('extreme_report');
+  }
+  if ((prefs.getInt('challeng_body_count') ?? 0) >= 1) {
+    await db.unlockAchievement('body_inscription');
+  }
+  if ((prefs.getInt('challeng_no_reroll_count') ?? 0) >= 5) {
+    await db.unlockAchievement('no_rerolls_5');
+  }
+  if ((prefs.getInt('challeng_speed_count') ?? 0) >= 1) {
+    await db.unlockAchievement('speedrunner');
   }
 }
