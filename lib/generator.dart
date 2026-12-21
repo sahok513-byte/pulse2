@@ -3,7 +3,6 @@ import 'models.dart';
 import 'combo_engine.dart';
 import 'hypno_engine.dart';
 
-/// Результат генерации: новая задача ИЛИ продление существующей.
 class GenResult {
   final TaskItem? newTask;
   final int? extendTaskId;
@@ -74,8 +73,6 @@ class TaskGenerator {
     'costume_secretary': 'секретарши',
   };
 
-  // ---------- ГРУППЫ КОНФЛИКТОВ ----------
-
   static const Set<String> _bottomGroup = {
     'skirt', 'pants', 'jeans', 'shorts', 'leggings', 'capri',
     'dress', 'sarafan', 'jumpsuit', 'tutu',
@@ -106,7 +103,6 @@ class TaskGenerator {
     'costume_student', 'costume_bunny', 'costume_secretary',
   };
 
-  // Носимые на время: повторный ролл по занятому предмету ПРОДЛЕВАЕТ задание
   static const Set<String> _extendable = {
     'plug', 'beads', 'chastity', 'collar', 'breast_forms', 'nipple_clamps',
     'cuffs', 'blindfold', 'kegel_balls',
@@ -141,8 +137,6 @@ class TaskGenerator {
 
     return false;
   }
-
-  // ---------- ЕЖЕДНЕВНАЯ БАЗА ----------
 
   static const List<String> _voiceNovice = [
     '«Привет! Как приятно тебя видеть снова.»',
@@ -223,10 +217,7 @@ class TaskGenerator {
     return tasks;
   }
 
-  // ---------- РУЛЕТКА ----------
-
   final Map<String, List<Map<String, dynamic>>> _templates = {
-    // Гипноз (спец-задача)
     'hypno': [
       {
         'title': 'Гипноз',
@@ -239,7 +230,6 @@ class TaskGenerator {
       },
     ],
 
-    // BDSM-аксессуары
     'nipple_clamps': [
       {'title': 'Зажимы для сосков', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '15'},
       {'title': 'Зажимы для сосков', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '30'},
@@ -264,7 +254,6 @@ class TaskGenerator {
       {'title': 'Манжеты', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 40, 'penalty': 40, 'intensity': 2, 'min': '60'},
     ],
 
-    // Обувь
     'heels': [
       {'title': 'Каблуки {height} см', 'subtitle': 'Ходить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'height': '5', 'min': '30'},
       {'title': 'Каблуки {height} см', 'subtitle': 'Ходить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'height': '10', 'min': '60'},
@@ -298,7 +287,6 @@ class TaskGenerator {
       {'title': 'Шлёпанцы', 'subtitle': 'Носить дома {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 5, 'penalty': 5, 'intensity': 1, 'min': '120'},
     ],
 
-    // Одежда: низ
     'skirt': [
       {'title': 'Юбка ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'style': 'короткая', 'min': '60'},
       {'title': 'Юбка ({style})', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'style': 'длинная', 'min': '120'},
@@ -340,7 +328,6 @@ class TaskGenerator {
       {'title': 'Пачка', 'subtitle': 'Носить с чулками {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '60', 'rare': true},
     ],
 
-    // Одежда: верх
     'blouse': [
       {'title': 'Блузка/Рубашка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
     ],
@@ -365,7 +352,6 @@ class TaskGenerator {
       {'title': 'Туника', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
     ],
 
-    // Верхняя одежда
     'jacket': [
       {'title': 'Куртка/Пиджак', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 2, 'min': '120'},
     ],
@@ -385,7 +371,6 @@ class TaskGenerator {
       {'title': 'Шуба/Дублёнка', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '60'},
     ],
 
-    // Нижнее бельё
     'panties_thong': [
       {'title': 'Стринги', 'subtitle': 'Носить под одеждой', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '480'},
       {'title': 'Стринги', 'subtitle': 'Носить весь день', 'zone': 'wearing', 'slot': 'outfit', 'reward': 20, 'penalty': 20, 'intensity': 2, 'min': '480'},
@@ -441,7 +426,6 @@ class TaskGenerator {
       {'title': 'Комплект белья', 'subtitle': 'Под одеждой на смену', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '480', 'rare': true},
     ],
 
-    // Дом и сон
     'nightgown': [
       {'title': 'Ночная сорочка', 'subtitle': 'Вечер дома, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '120'},
       {'title': 'Ночная сорочка', 'subtitle': 'Спать в ней', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'h': '8'},
@@ -457,7 +441,6 @@ class TaskGenerator {
       {'title': 'Купальник', 'subtitle': 'Под одеждой на прогулке {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '30', 'minLevel': 3, 'rare': true},
     ],
 
-    // Аксессуары
     'glasses': [
       {'title': 'Очки', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 10, 'penalty': 10, 'intensity': 1, 'min': '60'},
     ],
@@ -482,7 +465,6 @@ class TaskGenerator {
       {'title': 'Макияж', 'subtitle': 'Вечерний', 'zone': 'wearing', 'slot': 'outfit', 'reward': 45, 'penalty': 45, 'intensity': 3},
     ],
 
-    // Костюмы
     'costume_maid': [
       {'title': 'Костюм горничной', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 25, 'penalty': 25, 'intensity': 1, 'min': '60'},
       {'title': 'Горничная на прогулке', 'subtitle': 'Выйти в образе, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 50, 'penalty': 50, 'intensity': 3, 'min': '30', 'rare': true, 'minLevel': 3},
@@ -509,7 +491,6 @@ class TaskGenerator {
       {'title': 'Костюм секретарши', 'subtitle': 'Поработать за столом в образе, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '45'},
     ],
 
-    // Прогулки
     'walk_plug': [
       {'title': 'Прогулка с пробкой', 'subtitle': 'Выйти на улицу на {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 45, 'penalty': 45, 'intensity': 2, 'h': '1', 'minLevel': 2},
       {'title': 'Прогулка с пробкой', 'subtitle': 'Долгая прогулка, {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 70, 'penalty': 70, 'intensity': 3, 'h': '2', 'minLevel': 3, 'rare': true},
@@ -533,13 +514,11 @@ class TaskGenerator {
       {'title': 'Прогулка с накладной грудью', 'subtitle': 'Под одеждой, {min} мин', 'zone': 'wearing', 'slot': 'outfit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '30', 'minLevel': 3},
     ],
 
-    // Уборка (комбо: сама цепляет свободные костюм/каблуки/пробку)
     'clean_home': [
       {'title': 'Уборка', 'subtitle': 'Прибраться в квартире, {min} мин', 'zone': 'practice', 'slot': 'habit', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '30'},
       {'title': 'Уборка', 'subtitle': 'Генеральная: пыль, полы, зеркало, {min} мин', 'zone': 'practice', 'slot': 'habit', 'reward': 35, 'penalty': 35, 'intensity': 2, 'min': '60'},
     ],
 
-    // Игрушки: пробки и анал
     'plug': [
       {'title': 'Пробка {size} см', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 15, 'penalty': 15, 'intensity': 1, 'size': '2.5', 'h': '1'},
       {'title': 'Пробка {size} см', 'subtitle': 'Носить {h} ч', 'zone': 'anal', 'slot': 'worn', 'reward': 30, 'penalty': 30, 'intensity': 2, 'size': '3.5', 'h': '2'},
@@ -585,7 +564,6 @@ class TaskGenerator {
       {'title': 'Стимулятор простаты', 'subtitle': 'Сессия {min} мин', 'zone': 'anal', 'slot': 'active', 'reward': 45, 'penalty': 45, 'intensity': 3, 'min': '15', 'bpm': 40},
     ],
 
-    // Игрушки: орал
     'dildo_oral': [
       {'title': 'Дилдо {length} см (орал)', 'subtitle': 'Медленно {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '5', 'bpm': 20, 'length': '13'},
       {'title': 'Дилдо {length} см (орал)', 'subtitle': 'Средне {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '10', 'bpm': 40, 'length': '15'},
@@ -605,7 +583,6 @@ class TaskGenerator {
       {'title': 'Страпон', 'subtitle': 'Тренировка орала, {min} мин', 'zone': 'oral', 'slot': 'active', 'reward': 35, 'penalty': 35, 'intensity': 3, 'min': '10', 'bpm': 30},
     ],
 
-    // Игрушки: вибро и фиксация
     'vibrator': [
       {'title': 'Вибратор', 'subtitle': 'Скорость 1, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 15, 'penalty': 15, 'intensity': 1, 'min': '5'},
       {'title': 'Вибратор', 'subtitle': 'Скорость 2, {min} мин', 'zone': 'active', 'slot': 'active', 'reward': 30, 'penalty': 30, 'intensity': 2, 'min': '10'},
@@ -641,7 +618,6 @@ class TaskGenerator {
     'full': <String>{'wearing', 'practice', 'anal', 'oral', 'active'},
   };
 
-  /// Какие подтипы инвентаря подходят категории.
   List<String> _subtypesOf(String category) {
     if (category == 'walk_costume') return _costumeCats.toList();
     if (category == 'walk_lingerie') return _pantiesGroup.toList();
@@ -698,7 +674,6 @@ class TaskGenerator {
   }) {
     final tier = _tierOf(level);
 
-    // Слоты занимают только задания рулетки (не фон, не ежедневки)
     final nonBackgroundActive = activeTasks
         .where((t) => t.status != 'done' && t.status != 'stopped'
         && t.slot != 'background' && t.kind != 'daily')
@@ -712,8 +687,6 @@ class TaskGenerator {
     for (final t in activeTasks) {
       if (t.status == 'done' || t.status == 'stopped') continue;
 
-      // Фоновое задание (пояс верности и т.п.): запоминаем itemId,
-      // но НЕ занимаем зону и подтип — игрушки должны выпадать
       if (t.slot == 'background') {
         if (t.itemId != null) activeItemIds.add(t.itemId!);
         continue;
@@ -740,7 +713,6 @@ class TaskGenerator {
     for (final entry in _templates.entries) {
       final category = entry.key;
 
-      // Маппинг под ключи из настроек
       String disabledKey = category;
       if (category.startsWith('dildo')) disabledKey = 'dildo';
       if (category == 'clean_home') disabledKey = 'cleaning';
@@ -751,7 +723,6 @@ class TaskGenerator {
         continue;
       }
 
-      // Уборка — не чаще одного раза в день и не дублируется, пока активна/выполнена сегодня
       if (category == 'clean_home') {
         final now = DateTime.now();
         final hasCleaning = activeTasks.any((t) {
@@ -783,7 +754,6 @@ class TaskGenerator {
         if (hasCleaning) continue;
       }
 
-      // Гипноз не должен дублироваться, пока активен/запланирован
       if (category == 'hypno') {
         final hasHypno = activeTasks.any((t) =>
             t.isHypno &&
@@ -791,9 +761,14 @@ class TaskGenerator {
                 t.status == 'planned' ||
                 t.status == 'paused'));
         if (hasHypno) continue;
+        final hasBelt = activeTasks.any((t) =>
+            t.isBeltOrBg &&
+            (t.status == 'active' || t.status == 'paused'));
+        final hasAuto =
+            activeTasks.any((t) => HypnoEngine.canBeAutoMember(t));
+        if (!hasBelt && !hasAuto) continue;
       }
 
-      // Всё, кроме уборки и гипноза, требует предмет из гардероба
       final needsItem = category != 'clean_home' && category != 'hypno';
 
       for (final tpl in entry.value) {
@@ -810,7 +785,7 @@ class TaskGenerator {
             final allowed = workModeAllowed[workMode] ?? const <String>{};
             var ok = allowed.contains(zone);
             if (!ok && workMode == 'base' && zone == 'anal' && slot == 'worn') {
-              ok = true; // пробка/бусы на работе в базовом режиме
+              ok = true;
             }
             if (!ok) continue;
           }
@@ -827,7 +802,6 @@ class TaskGenerator {
           final subtypes = _subtypesOf(category);
           if (subtypes.isEmpty) continue;
 
-          // 1. Ищем свободный предмет
           for (final item in inventory) {
             if (subtypes.contains(item.subtype) && !activeItemIds.contains(item.id)) {
               matchedItem = item;
@@ -835,8 +809,6 @@ class TaskGenerator {
             }
           }
 
-          // 2. Свободного нет, но предмет есть и занят активной задачей:
-          //    продлеваемое носимое → кандидат на ПРОДЛЕНИЕ
           if (matchedItem == null) {
             final anyExists = inventory.any((i) => subtypes.contains(i.subtype));
             final hasDuration = tpl['min'] != null || tpl['h'] != null;
@@ -898,7 +870,6 @@ class TaskGenerator {
     final tpl = selected.template;
     final item = selected.item;
 
-    // ---- ПРОДЛЕНИЕ: слот не тратится, время и награда растут ----
     if (selected.extendTarget != null) {
       int addSec = 0;
       if (tpl['min'] != null) {
@@ -919,7 +890,6 @@ class TaskGenerator {
       );
     }
 
-    // ---- ГИПНОЗ: спец-задача ----
     if (selected.category == 'hypno') {
       final hSec = HypnoEngine.clampDurationSec(hypnoDurationMin);
       final autoIds = HypnoEngine.pickAutoMembers(activeTasks);
@@ -956,7 +926,6 @@ class TaskGenerator {
       );
     }
 
-    // ---- Новая задача ----
     final vars = Map<String, dynamic>.from(tpl);
     final itemAttrs = item?.attrs ?? const <String, dynamic>{};
     if (itemAttrs['diameter_cm'] != null) vars['size'] = itemAttrs['diameter_cm'];
@@ -1005,7 +974,6 @@ class TaskGenerator {
     int intensityVal = tpl['intensity'] as int;
     String? hint = _hintFor(selected.category, tier);
 
-    // БУСЫ: количество секций берём из предмета
     if (selected.category == 'beads') {
       final maxSections = int.tryParse('${item?.attrs['sections'] ?? ''}') ?? 4;
       final isFull = tpl['full'] == true;
@@ -1024,7 +992,6 @@ class TaskGenerator {
       durationSec = holdMin * 60;
     }
 
-    // КОМБО УБОРКИ: цепляем свободный костюм / каблуки / пробку
     InventoryItem? resultItem = item;
     if (selected.category == 'clean_home') {
       InventoryItem? costume;
@@ -1121,8 +1088,6 @@ class TaskGenerator {
 
     return GenResult(newTask: newTask);
   }
-
-  // ---------- ПОДСКАЗКИ ПО УРОВНЯМ ----------
 
   String? _hintFor(String category, int tier) {
     String pick(String t1, String t2, String t3) =>
@@ -1379,7 +1344,7 @@ class _Candidate {
   final Map<String, dynamic> template;
   final String category;
   final InventoryItem? item;
-  final TaskItem? extendTarget; // если предмет занят — продлеваем это задание
+  final TaskItem? extendTarget;
 
   _Candidate({
     required this.template,
