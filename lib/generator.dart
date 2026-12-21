@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'models.dart';
 import 'combo_engine.dart';
+import 'hypno_engine.dart';
 
 /// Результат генерации: новая задача ИЛИ продление существующей.
 class GenResult {
@@ -225,6 +226,19 @@ class TaskGenerator {
   // ---------- РУЛЕТКА ----------
 
   final Map<String, List<Map<String, dynamic>>> _templates = {
+    // Гипноз (спец-задача)
+    'hypno': [
+      {
+        'title': 'Гипноз',
+        'subtitle': 'Погружение',
+        'zone': 'practice',
+        'slot': 'habit',
+        'reward': 0,
+        'penalty': 0,
+        'intensity': 2,
+      },
+    ],
+
     // BDSM-аксессуары
     'nipple_clamps': [
       {'title': 'Зажимы для сосков', 'subtitle': 'Носить {min} мин', 'zone': 'wearing', 'slot': 'worn', 'reward': 20, 'penalty': 20, 'intensity': 1, 'min': '15'},
@@ -680,6 +694,7 @@ class TaskGenerator {
     required Map<String, bool> disabledCategories,
     bool forceRare = false,
     String level = 'standard',
+    int hypnoDurationMin = HypnoEngine.defaultDurationMin,
   }) {
     final tier = _tierOf(level);
 
@@ -768,8 +783,18 @@ class TaskGenerator {
         if (hasCleaning) continue;
       }
 
-      // Всё, кроме уборки, требует предмет из гардероба
-      final needsItem = category != 'clean_home';
+      // Гипноз не должен дублироваться, пока активен/запланирован
+      if (category == 'hypno') {
+        final hasHypno = activeTasks.any((t) =>
+            t.isHypno &&
+            (t.status == 'active' ||
+                t.status == 'planned' ||
+                t.status == 'paused'));
+        if (hasHypno) continue;
+      }
+
+      // Всё, кроме уборки и гипноза, требует предмет из гардероба
+      final needsItem = category != 'clean_home' && category != 'hypno';
 
       for (final tpl in entry.value) {
         final zone = tpl['zone'] as String;
@@ -891,6 +916,43 @@ class TaskGenerator {
         addSec: addSec,
         addReward: addReward,
         message: '${tpl['title']} — продление: +$timeStr, +$addReward ⭐',
+      );
+    }
+
+    // ---- ГИПНОЗ: спец-задача ----
+    if (selected.category == 'hypno') {
+      final hSec = HypnoEngine.clampDurationSec(hypnoDurationMin);
+      final autoIds = HypnoEngine.pickAutoMembers(activeTasks);
+      final members = HypnoEngine.resolveMembers(activeTasks, autoIds);
+      final belt = HypnoEngine.findBelt(activeTasks);
+      final rew = HypnoEngine.calculateReward(members, hSec);
+      final pen = HypnoEngine.calculatePenalty(members, hSec);
+      final idsStr = autoIds.isEmpty ? null : autoIds.join(',');
+      final count = members.length;
+      final subtitleStr = count == 0
+          ? 'Погружение · ${HypnoEngine.formatDuration(hSec)}'
+          : 'В гипнозе: $count · ${HypnoEngine.formatDuration(hSec)}';
+      return GenResult(
+        newTask: TaskItem(
+          title: 'Гипноз',
+          subtitle: belt != null && count == 0
+              ? 'С поясом · ${HypnoEngine.formatDuration(hSec)}'
+              : subtitleStr,
+          zone: 'practice',
+          slot: 'habit',
+          status: 'planned',
+          reward: rew,
+          penalty: pen,
+          intensity: 2,
+          durationSec: hSec,
+          bpm: null,
+          finisherText: null,
+          kind: 'hypno',
+          hint: _hintFor('hypno', tier),
+          category: 'hypno',
+          hypnoMembers: idsStr,
+          hypnoDurationSec: hSec,
+        ),
       );
     }
 
@@ -1067,6 +1129,12 @@ class TaskGenerator {
         tier == 1 ? t1 : (tier == 2 ? t2 : t3);
 
     switch (category) {
+      case 'hypno':
+        return pick(
+          'Растворись в ритме, дыши ровно и слушай внушение. Не сопротивляйся — просто следуй.',
+          'Позволь мыслям уйти, оставь только ритм и слова. Тело расслаблено, разум открыт.',
+          'Полное погружение: внешний мир исчез. Есть только ритм, слова и твоя готовность слушать.',
+        );
       case 'plug':
         return pick(
           'Смазка на водной основе — обязательно. Вводи медленно, на выдохе. Боль — сигнал остановиться.',
