@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'challeng_engine.dart';
 import 'database.dart';
 import 'duration_format.dart';
 import 'models.dart';
@@ -33,6 +34,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   bool _pacerFlash = false;
   int _pacerTicks = 0;
   bool _picking = false;
+  bool _beltBusy = false;
   final math.Random _rng = math.Random();
 
   @override
@@ -41,6 +43,13 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _task = widget.task;
     _loadData();
     _restoreProgress();
+    Future.microtask(_tickBeltCheck);
+  }
+
+  String _fmtCountdown(int sec) {
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
   void _restoreProgress() {
@@ -81,12 +90,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if (!_showSafetyCheckbox) _safetyChecked = true;
       });
     }
+    Future.microtask(_tickBeltCheck);
   }
 
   void _startTimer() {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (mounted) setState(() => _elapsedSec++);
+      if (mounted) {
+        setState(() => _elapsedSec++);
+        _tickBeltCheck();
+      }
     });
   }
 
@@ -145,7 +158,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     int? checkIntervalSec,
     int? missedChecks,
     String? checkCondition,
+    bool clearCheckCondition = false,
     int? checkDeadline,
+    bool clearCheckDeadline = false,
     int? checkRerollsLeft,
   }) {
     return TaskItem(
@@ -173,13 +188,142 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       lastCheckPhoto: lastCheckPhoto ?? _task.lastCheckPhoto,
       checkIntervalSec: checkIntervalSec ?? _task.checkIntervalSec,
       missedChecks: missedChecks ?? _task.missedChecks,
-      checkCondition: checkCondition ?? _task.checkCondition,
-      checkDeadline: checkDeadline ?? _task.checkDeadline,
+      checkCondition: clearCheckCondition
+          ? null
+          : (checkCondition ?? _task.checkCondition),
+      checkDeadline: clearCheckDeadline
+          ? null
+          : (checkDeadline ?? _task.checkDeadline),
       checkRerollsLeft: checkRerollsLeft ?? _task.checkRerollsLeft,
       comboKey: _task.comboKey,
       comboMembers: _task.comboMembers,
       slotCost: _task.slotCost,
     );
+  }
+
+  Future<void> _generateCondition() async {
+    if (_beltBusy) return;
+    if (!_task.isBeltOrBg ||
+        _task.status != 'active' ||
+        _task.id == null) {
+      return;
+    }
+    if (!_task.beltCheckDue) return;
+    _beltBusy = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final disabledList = prefs.getStringList('challeng_disabled_places');
+      final disabledPlaces = disabledList != null
+          ? disabledList.toSet()
+          : ChallengEngine.defaultDisabledPlaces();
+      final allowBody = prefs.getBool('challeng_body_inscription') ?? true;
+      final allowFace = prefs.getBool('challeng_face') ?? false;
+      final cond = ChallengEngine.generate(
+        disabledPlaces: disabledPlaces,
+        allowBodyInscription: allowBody,
+        allowFace: allowFace,
+      );
+      if (cond == null) return;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final deadline = ChallengEngine.initialDeadline(nowMs);
+      final json = cond.toJson();
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'check_condition': json,
+        'check_deadline': deadline,
+        'check_rerolls_left': ChallengEngine.maxRerolls,
+      });
+      if (mounted) {
+        setState(() {
+          _task = _copyTask(
+            checkCondition: json,
+            checkDeadline: deadline,
+            checkRerollsLeft: ChallengEngine.maxRerolls,
+          );
+        });
+        await scheduleBeltCheckReminder(_task);
+        showTopToast(
+          context,
+          'Новый отчёт: ${cond.toText()}',
+          icon: Icons.camera_alt_outlined,
+        );
+      }
+    } finally {
+      _beltBusy = false;
+    }
+  }
+
+  Future<void> _resolveOverdueCheck() async {
+    if (_beltBusy) return;
+    if (!_task.isBeltOrBg ||
+        _task.status != 'active' ||
+        _task.id == null) {
+      return;
+    }
+    if (!_task.checkOverdue) return;
+    _beltBusy = true;
+    try {
+      if (_rng.nextBool()) {
+        await DatabaseHelper.instance.extendTask(_task.id!, 86400, 0);
+        if (mounted) {
+          showTopToast(
+            context,
+            'Пропущена проверка пояса: +24 ч носки',
+            icon: Icons.warning_amber,
+          );
+        }
+      } else {
+        await DatabaseHelper.instance.addPointsLog(PointsLog(
+          taskId: _task.id!,
+          delta: -100,
+          reason: 'check_missed',
+          timestamp: DateTime.now().millisecondsSinceEpoch,
+        ));
+        if (mounted) {
+          showTopToast(
+            context,
+            'Пропущена проверка пояса: −100 ⭐',
+            icon: Icons.warning_amber,
+          );
+        }
+      }
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final newMissed = (_task.missedChecks ?? 0) + 1;
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'check_condition': null,
+        'check_deadline': null,
+        'check_rerolls_left': ChallengEngine.maxRerolls,
+        'last_check_at': nowMs,
+        'missed_checks': newMissed,
+      });
+      if (mounted) {
+        setState(() {
+          _task = _copyTask(
+            clearCheckCondition: true,
+            clearCheckDeadline: true,
+            checkRerollsLeft: ChallengEngine.maxRerolls,
+            lastCheckAt: nowMs,
+            missedChecks: newMissed,
+          );
+        });
+        await scheduleBeltCheckReminder(_task);
+      }
+    } finally {
+      _beltBusy = false;
+    }
+  }
+
+  Future<void> _tickBeltCheck() async {
+    if (!_task.isBeltOrBg ||
+        _task.status != 'active' ||
+        _task.id == null) {
+      return;
+    }
+    if (_beltBusy) return;
+    if (_task.beltCheckDue) {
+      await _generateCondition();
+    } else if (_task.checkOverdue) {
+      await _resolveOverdueCheck();
+    }
   }
 
   Future<void> _startTask() async {
@@ -196,9 +340,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (_task.isBeltOrBg) {
       upd['check_interval_sec'] = intervalSec;
       upd['last_check_at'] = startedAt;
-      upd['check_deadline'] = startedAt + intervalSec * 1000;
-      upd['check_condition'] = 'Подтверди, что пояс на тебе';
-      upd['check_rerolls_left'] = 3;
+      upd['check_deadline'] = null;
+      upd['check_condition'] = null;
+      upd['check_rerolls_left'] = ChallengEngine.maxRerolls;
     }
     await DatabaseHelper.instance.updateTask(_task.id!, upd);
     setState(() {
@@ -210,13 +354,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         lastCheckAt: _task.isBeltOrBg ? startedAt : _task.lastCheckAt,
         checkIntervalSec:
             _task.isBeltOrBg ? intervalSec : _task.checkIntervalSec,
-        checkDeadline: _task.isBeltOrBg
-            ? startedAt + intervalSec * 1000
-            : _task.checkDeadline,
-        checkCondition: _task.isBeltOrBg
-            ? 'Подтверди, что пояс на тебе'
-            : _task.checkCondition,
-        checkRerollsLeft: _task.isBeltOrBg ? 3 : _task.checkRerollsLeft,
+        clearCheckCondition: _task.isBeltOrBg,
+        clearCheckDeadline: _task.isBeltOrBg,
+        checkRerollsLeft: _task.isBeltOrBg
+            ? ChallengEngine.maxRerolls
+            : _task.checkRerollsLeft,
       );
       _elapsedSec = 0;
       _isPaused = false;
@@ -228,6 +370,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
     _startTimer();
     _startPacer();
+    Future.microtask(_tickBeltCheck);
     if (mounted) _openPacer();
   }
 
@@ -272,40 +415,16 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
-  Future<void> _applyBeltOverduePenalty() async {
-    if (!_task.isBeltOrBg || !_task.checkOverdue) return;
-    if (_rng.nextBool()) {
-      await DatabaseHelper.instance.extendTask(_task.id!, 86400, 0);
-      if (mounted) {
-        showTopToast(
-          context,
-          'Пропущена проверка пояса: +24 ч носки',
-          icon: Icons.warning_amber,
-        );
-      }
-    } else {
-      await DatabaseHelper.instance.addPointsLog(PointsLog(
-        taskId: _task.id!,
-        delta: -100,
-        reason: 'check_missed',
-        timestamp: DateTime.now().millisecondsSinceEpoch,
-      ));
-      if (mounted) {
-        showTopToast(
-          context,
-          'Пропущена проверка пояса: −100 ⭐',
-          icon: Icons.warning_amber,
-        );
-      }
-    }
-  }
-
   void _stopTask() async {
     _timer?.cancel();
     _stopPacer();
-    await _applyBeltOverduePenalty();
+    await _resolveOverdueCheck();
     if (_task.isBeltOrBg && _task.id != null) {
       await cancelBeltCheckReminder(_task.id!);
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'check_condition': null,
+        'check_deadline': null,
+      });
     }
     final progress = _task.durationSec != null && _task.durationSec! > 0
         ? (_elapsedSec / _task.durationSec!).clamp(0.0, 1.0)
@@ -331,7 +450,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   void _completeTask() async {
     _timer?.cancel();
     _stopPacer();
-    await _applyBeltOverduePenalty();
+    await _resolveOverdueCheck();
 
     final allTasks = await DatabaseHelper.instance.getTasks();
     final bool beltActive = _task.isBeltOrBg ||
@@ -349,6 +468,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
     if (_task.isBeltOrBg && _task.id != null) {
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'check_condition': null,
+        'check_deadline': null,
+      });
       await cancelBeltCheckReminder(_task.id!);
     }
     await DatabaseHelper.instance.addPointsLog(PointsLog(
@@ -391,19 +514,31 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           '${checksDir.path}/check_${_task.id}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       await File(picked.path).copy(savedPath);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final interval = _task.checkIntervalSec ?? 86400;
+      final wasChallenge = _task.isChallengCondition;
       await DatabaseHelper.instance.updateTask(_task.id!, {
         'last_check_at': nowMs,
         'last_check_photo': savedPath,
-        'check_deadline': nowMs + interval * 1000,
+        'check_condition': null,
+        'check_deadline': null,
+        'check_rerolls_left': ChallengEngine.maxRerolls,
         'missed_checks': 0,
       });
+      if (wasChallenge) {
+        await DatabaseHelper.instance.addPointsLog(PointsLog(
+          taskId: _task.id!,
+          delta: 25,
+          reason: 'challeng_report',
+          timestamp: nowMs,
+        ));
+      }
       if (mounted) {
         setState(() {
           _task = _copyTask(
             lastCheckAt: nowMs,
             lastCheckPhoto: savedPath,
-            checkDeadline: nowMs + interval * 1000,
+            clearCheckCondition: true,
+            clearCheckDeadline: true,
+            checkRerollsLeft: ChallengEngine.maxRerolls,
             missedChecks: 0,
           );
         });
@@ -412,7 +547,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         await checkAchievements();
         showTopToast(
           context,
-          'Отчёт принят',
+          wasChallenge ? 'Отчёт принят! +25 ⭐' : 'Отчёт принят',
           icon: Icons.check_circle_outline,
         );
       }
@@ -433,29 +568,43 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (_task.id == null) return;
     final left = _task.checkRerollsLeft ?? 0;
     if (left <= 0) return;
-    const conditions = [
-      'Подтверди, что пояс на тебе',
-      'Сфотографируй пояс крупным планом',
-      'Фото пояса у зеркала',
-      'Фото пояса при хорошем свете',
-      'Фото пояса с разных ракурсов',
-    ];
-    final nextCond = conditions[_rng.nextInt(conditions.length)];
+    final prefs = await SharedPreferences.getInstance();
+    final disabledList = prefs.getStringList('challeng_disabled_places');
+    final disabledPlaces = disabledList != null
+        ? disabledList.toSet()
+        : ChallengEngine.defaultDisabledPlaces();
+    final allowBody = prefs.getBool('challeng_body_inscription') ?? true;
+    final allowFace = prefs.getBool('challeng_face') ?? false;
+    final cond = ChallengEngine.generate(
+      disabledPlaces: disabledPlaces,
+      allowBodyInscription: allowBody,
+      allowFace: allowFace,
+    );
+    if (cond == null) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final currentDeadline =
+        _task.checkDeadline ?? ChallengEngine.initialDeadline(nowMs);
+    final newDeadline =
+        ChallengEngine.rerollDeadline(currentDeadline, nowMs);
     final newLeft = left - 1;
+    final json = cond.toJson();
     await DatabaseHelper.instance.updateTask(_task.id!, {
-      'check_condition': nextCond,
+      'check_condition': json,
+      'check_deadline': newDeadline,
       'check_rerolls_left': newLeft,
     });
     if (mounted) {
       setState(() {
         _task = _copyTask(
-          checkCondition: nextCond,
+          checkCondition: json,
+          checkDeadline: newDeadline,
           checkRerollsLeft: newLeft,
         );
       });
+      await scheduleBeltCheckReminder(_task);
       showTopToast(
         context,
-        'Новое условие: $nextCond',
+        'Новое условие: ${cond.toText()}',
         icon: Icons.casino,
       );
     }
@@ -582,91 +731,140 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ],
             if (_task.isBeltOrBg &&
                 _task.status == 'active' &&
-                _task.checkOverdue) ...[
+                _task.checkCondition != null &&
+                _task.checkCondition!.isNotEmpty) ...[
               const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF2A1414),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.redAccent.withValues(alpha: 0.7),
-                    width: 1.5,
+              Builder(builder: (context) {
+                final overdue = _task.checkOverdue;
+                final deadline = _task.checkDeadline;
+                final nowMs = DateTime.now().millisecondsSinceEpoch;
+                int? remainingSec;
+                if (deadline != null) {
+                  final diff = deadline - nowMs;
+                  remainingSec = diff > 0 ? (diff / 1000).ceil() : 0;
+                }
+                final condData = _task.checkConditionData;
+                final extreme =
+                    condData != null && condData['extreme'] == true;
+                return Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: overdue
+                        ? const Color(0xFF2A1414)
+                        : const Color(0xFF16161A),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: overdue
+                          ? Colors.redAccent.withValues(alpha: 0.7)
+                          : const Color(0xFF9D4EDD).withValues(alpha: 0.7),
+                      width: 1.5,
+                    ),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.warning_amber_rounded,
-                            color: Colors.redAccent),
-                        const SizedBox(width: 8),
-                        const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            overdue
+                                ? Icons.warning_amber_rounded
+                                : Icons.camera_alt_outlined,
+                            color: overdue
+                                ? Colors.redAccent
+                                : const Color(0xFFC77DFF),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              overdue
+                                  ? 'Требуется фото-подтверждение'
+                                  : 'Фото-отчёт по поясу',
+                              style: TextStyle(
+                                color: overdue
+                                    ? Colors.redAccent
+                                    : const Color(0xFFC77DFF),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ),
+                          if (remainingSec != null && !overdue)
+                            Text(
+                              _fmtCountdown(remainingSec),
+                              style: const TextStyle(
+                                color: Color(0xFFC77DFF),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _task.checkConditionText,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          height: 1.35,
+                        ),
+                      ),
+                      if (extreme)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 6),
                           child: Text(
-                            'Требуется фото-подтверждение',
+                            '⚠ Экстремальное место — оцени риски',
                             style: TextStyle(
-                              color: Colors.redAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                              color: Colors.amberAccent,
+                              fontSize: 12,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _task.checkCondition ??
-                          'Подтверди, что пояс на тебе',
-                      style: const TextStyle(
-                        color: Color(0xFFFFD6D6),
-                        fontSize: 14,
+                      if (deadline != null && overdue)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            'Дедлайн прошёл: ${DateFormat('HH:mm dd.MM').format(DateTime.fromMillisecondsSinceEpoch(deadline))}',
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(height: 12),
+                      ElevatedButton.icon(
+                        onPressed: _picking ? null : _pickCheckPhoto,
+                        icon: const Icon(Icons.camera_alt_outlined),
+                        label: const Text('Подтвердить фото'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF9D4EDD),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
                       ),
-                    ),
-                    if (_task.checkDeadline != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        'Дедлайн: ${DateFormat('HH:mm dd.MM').format(DateTime.fromMillisecondsSinceEpoch(_task.checkDeadline!))}',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 12,
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        onPressed: (_task.checkRerollsLeft ?? 0) > 0
+                            ? _rerollCheck
+                            : null,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFC77DFF),
+                          side: const BorderSide(color: Color(0xFF9D4EDD)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'Другое условие (${_task.checkRerollsLeft ?? 0})',
                         ),
                       ),
                     ],
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: _picking ? null : _pickCheckPhoto,
-                      icon: const Icon(Icons.camera_alt_outlined),
-                      label: const Text('Подтвердить фото'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF9D4EDD),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    OutlinedButton(
-                      onPressed: (_task.checkRerollsLeft ?? 0) > 0
-                          ? _rerollCheck
-                          : null,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFC77DFF),
-                        side: const BorderSide(color: Color(0xFF9D4EDD)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Другое условие (${_task.checkRerollsLeft ?? 0})',
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              }),
             ],
             const SizedBox(height: 20),
             Container(
