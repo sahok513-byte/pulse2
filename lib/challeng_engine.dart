@@ -66,8 +66,7 @@ class ChallengCondition {
           'inscription_on_title': inscriptionOnTitle,
         if (actionKey != null) 'action': actionKey,
         if (actionTitle != null) 'action_title': actionTitle,
-        if (items.isNotEmpty)
-          'items': items.map((e) => e.toMap()).toList(),
+        if (items.isNotEmpty) 'items': items.map((e) => e.toMap()).toList(),
       };
 
   String toJson() => jsonEncode(toMap());
@@ -75,20 +74,29 @@ class ChallengCondition {
   String toText() {
     final parts = <String>[];
     if (placeTitle.isNotEmpty) parts.add(placeTitle);
+
     if (items.isNotEmpty) {
-      final phrases = items.map((i) {
-        final p = ChallengEngine.itemPhrase(i.subtype);
-        return p ?? '+ ${i.name}';
-      }).toList();
-      if (phrases.isNotEmpty) parts.add(phrases.join(', '));
+      final phrases = items
+          .map((i) => ChallengEngine.itemPhrase(i.subtype) ?? '+ ${i.name}')
+          .toList();
+      if (phrases.length == 1) {
+        parts.add(phrases.first);
+      } else {
+        parts.add('${phrases[0]} и ${phrases.sublist(1).join(', ')}');
+      }
     }
+
     if (inscriptionTitle != null && inscriptionTitle!.isNotEmpty) {
-      final on = inscriptionOnTitle != null ? ' $inscriptionOnTitle' : '';
+      final on = (inscriptionOnTitle != null && inscriptionOnTitle!.isNotEmpty)
+          ? ' $inscriptionOnTitle'
+          : '';
       parts.add('Надпись «$inscriptionTitle»$on');
     }
+
     if (actionTitle != null && actionTitle!.isNotEmpty) {
       parts.add(actionTitle!);
     }
+
     return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
   }
 
@@ -337,6 +345,7 @@ class ChallengEngine {
       ];
       if (allowBodyInscription && !extreme) {
         onOptions.add(const MapEntry('body', 'на теле'));
+        onOptions.add(const MapEntry('ass', 'на попе'));
       }
       final onEntry = onOptions[rng.nextInt(onOptions.length)];
       insOnKey = onEntry.key;
