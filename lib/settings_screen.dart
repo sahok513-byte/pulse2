@@ -29,6 +29,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _sleepHours = 8;
   int _checkIntervalMin = 1440;
   int _hypnoDurationMin = 60;
+  bool _hypnoMusicEnabled = true;
+  double _hypnoMusicVolume = 0.5;
+  bool _hypnoVoiceEnabled = true;
+  double _hypnoVoiceRate = 0.9;
+  double _hypnoVoicePitch = 0.9;
   Set<String> _disabled = {};
 
   bool _challengBody = true;
@@ -159,6 +164,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
       _checkIntervalMin = prefs.getInt('check_interval_min') ?? 1440;
       _hypnoDurationMin = prefs.getInt('hypno_duration_min') ?? 60;
+      _hypnoMusicEnabled = prefs.getBool('hypno_music_enabled') ?? true;
+      _hypnoMusicVolume = prefs.getDouble('hypno_music_volume') ?? 0.5;
+      _hypnoVoiceEnabled = prefs.getBool('hypno_voice_enabled') ?? true;
+      _hypnoVoiceRate = prefs.getDouble('hypno_voice_rate') ?? 0.9;
+      _hypnoVoicePitch = prefs.getDouble('hypno_voice_pitch') ?? 0.9;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
 
       _challengBody = prefs.getBool('challeng_body_inscription') ?? true;
@@ -176,6 +186,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value is String) await prefs.setString(key, value);
     if (value is bool) await prefs.setBool(key, value);
     if (value is int) await prefs.setInt(key, value);
+    if (value is double) await prefs.setDouble(key, value);
   }
 
   Future<void> _toggleCategory(String key) async {
@@ -444,6 +455,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (v) {
               setState(() => _hypnoDurationMin = v.round());
               _save('hypno_duration_min', v.round());
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Фоновая музыка'),
+            subtitle: const Text(
+              'assets/audio/music/hypno_bg.mp3',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            value: _hypnoMusicEnabled,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _hypnoMusicEnabled = v);
+              _save('hypno_music_enabled', v);
+            },
+          ),
+          _sliderTile(
+            title: 'Громкость музыки',
+            valueLabel: '${(_hypnoMusicVolume * 100).round()}%',
+            icon: Icons.music_note,
+            value: _hypnoMusicVolume,
+            min: 0,
+            max: 1,
+            divisions: 20,
+            onChanged: (v) {
+              setState(() => _hypnoMusicVolume = v);
+              _save('hypno_music_volume', v);
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Голос (TTS)'),
+            subtitle: const Text(
+              'Читает гипно-слова вслух',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            value: _hypnoVoiceEnabled,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _hypnoVoiceEnabled = v);
+              _save('hypno_voice_enabled', v);
+            },
+          ),
+          _sliderTile(
+            title: 'Скорость голоса',
+            valueLabel: _hypnoVoiceRate.toStringAsFixed(2),
+            icon: Icons.speed,
+            value: _hypnoVoiceRate,
+            min: 0.5,
+            max: 1.5,
+            divisions: 20,
+            onChanged: (v) {
+              setState(() => _hypnoVoiceRate = v);
+              _save('hypno_voice_rate', v);
+            },
+          ),
+          _sliderTile(
+            title: 'Тон голоса',
+            valueLabel: _hypnoVoicePitch.toStringAsFixed(2),
+            icon: Icons.graphic_eq,
+            value: _hypnoVoicePitch,
+            min: 0.5,
+            max: 1.5,
+            divisions: 20,
+            onChanged: (v) {
+              setState(() => _hypnoVoicePitch = v);
+              _save('hypno_voice_pitch', v);
             },
           ),
           const Divider(color: Colors.white10),
