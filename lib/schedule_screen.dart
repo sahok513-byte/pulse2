@@ -42,7 +42,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       final tomorrow = now.add(const Duration(days: 1));
       final tomorrowStr = DateFormat('yyyy-MM-dd').format(tomorrow);
       final t = shifts.firstWhere(
-            (s) => s.date == tomorrowStr,
+        (s) => s.date == tomorrowStr,
         orElse: () => ScheduleShift(date: tomorrowStr, isDayOff: true),
       );
 
@@ -57,7 +57,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         var wake = startMin - prepMin;
         if (wake < 0) wake += 1440;
         var sleep = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
-        sleepTime = '${(sleep ~/ 60).toString().padLeft(2, '0')}:${(sleep % 60).toString().padLeft(2, '0')}';
+        sleepTime =
+            '${(sleep ~/ 60).toString().padLeft(2, '0')}:${(sleep % 60).toString().padLeft(2, '0')}';
       }
 
       await HomeWidget.saveWidgetData<String>('next_shift', nextShift);
@@ -66,7 +67,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     } catch (_) {}
   }
 
-  Future<void> _saveShift(String date, String? start, String? end, bool isDayOff) async {
+  Future<void> _saveShift(
+      String date, String? start, String? end, bool isDayOff) async {
     await DatabaseHelper.instance.saveShift(ScheduleShift(
       date: date,
       shiftStart: start,
@@ -79,10 +81,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _showShiftDialog(String date) {
     final existing = _shifts.firstWhere(
-          (s) => s.date == date,
+      (s) => s.date == date,
       orElse: () => ScheduleShift(date: date),
     );
-    final startCtrl = TextEditingController(text: existing.shiftStart ?? '09:00');
+    final startCtrl =
+        TextEditingController(text: existing.shiftStart ?? '09:00');
     final endCtrl = TextEditingController(text: existing.shiftEnd ?? '18:00');
     bool isDayOff = existing.isDayOff;
 
@@ -91,7 +94,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
           backgroundColor: const Color(0xFF16161A),
-          title: Text(DateFormat('d MMMM', 'ru').format(DateTime.parse(date))),
+          title:
+              Text(DateFormat('d MMMM', 'ru').format(DateTime.parse(date))),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -104,22 +108,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               if (!isDayOff) ...[
                 TextField(
                   controller: startCtrl,
-                  decoration: const InputDecoration(labelText: 'Начало смены', labelStyle: TextStyle(color: Colors.grey)),
+                  decoration: const InputDecoration(
+                      labelText: 'Начало смены',
+                      labelStyle: TextStyle(color: Colors.grey)),
                   onTap: () async {
-                    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0));
+                    final t = await showTimePicker(
+                        context: context,
+                        initialTime: const TimeOfDay(hour: 9, minute: 0));
                     if (t != null) {
-                      startCtrl.text = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                      startCtrl.text =
+                          '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
                     }
                   },
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: endCtrl,
-                  decoration: const InputDecoration(labelText: 'Конец смены', labelStyle: TextStyle(color: Colors.grey)),
+                  decoration: const InputDecoration(
+                      labelText: 'Конец смены',
+                      labelStyle: TextStyle(color: Colors.grey)),
                   onTap: () async {
-                    final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 18, minute: 0));
+                    final t = await showTimePicker(
+                        context: context,
+                        initialTime: const TimeOfDay(hour: 18, minute: 0));
                     if (t != null) {
-                      endCtrl.text = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                      endCtrl.text =
+                          '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
                     }
                   },
                 ),
@@ -127,48 +141,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ],
           ),
           actions: [
-            if (_selectionMode) ...[
-              TextButton(
-                onPressed: () {
-                  setState(() {
-                    for (int d = 1;
-                        d <= DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
-                        d++) {
-                      _selectedDates.add(
-                          DateFormat('yyyy-MM-dd').format(
-                              DateTime(_currentMonth.year, _currentMonth.month, d)));
-                    }
-                  });
-                },
-                child: const Text('Выбрать все'),
-              ),
-              IconButton(
-                icon: const Icon(Icons.delete, color: Colors.redAccent),
-                tooltip: 'Удалить выбранные',
-                onPressed: _selectedDates.isEmpty
-                    ? null
-                    : () async {
-                        await DatabaseHelper.instance
-                            .deleteShiftsBatch(_selectedDates.toList());
-                        setState(() {
-                          _selectionMode = false;
-                          _selectedDates.clear();
-                        });
-                        await _loadSchedule();
-                        await _updateWidgetData();
-                      },
-              ),
-              IconButton(
-                icon: const Icon(Icons.close),
-                tooltip: 'Отмена',
-                onPressed: () {
-                  setState(() {
-                    _selectionMode = false;
-                    _selectedDates.clear();
-                  });
-                },
-              ),
-            ],
             TextButton(
               onPressed: () async {
                 await DatabaseHelper.instance.deleteShift(date);
@@ -176,7 +148,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 await _updateWidgetData();
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+              child: const Text('Удалить',
+                  style: TextStyle(color: Colors.redAccent)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -231,10 +204,39 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         dayCounter++;
       }
       final dateStr = DateFormat('yyyy-MM-dd').format(date);
-      await _saveShift(dateStr, isWork ? '09:00' : null, isWork ? '18:00' : null, !isWork);
+      await _saveShift(
+          dateStr, isWork ? '09:00' : null, isWork ? '18:00' : null, !isWork);
     }
     await _loadSchedule();
     await _updateWidgetData();
+  }
+
+  void _selectAllDays() {
+    final daysInMonth =
+        DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
+    for (int d = 1; d <= daysInMonth; d++) {
+      _selectedDates.add(DateFormat('yyyy-MM-dd')
+          .format(DateTime(_currentMonth.year, _currentMonth.month, d)));
+    }
+  }
+
+  Future<void> _deleteSelected() async {
+    if (_selectedDates.isEmpty) return;
+    await DatabaseHelper.instance.deleteShiftsBatch(_selectedDates.toList());
+    if (!mounted) return;
+    setState(() {
+      _selectionMode = false;
+      _selectedDates.clear();
+    });
+    await _loadSchedule();
+    await _updateWidgetData();
+  }
+
+  void _exitSelectionMode() {
+    setState(() {
+      _selectionMode = false;
+      _selectedDates.clear();
+    });
   }
 
   @override
@@ -253,47 +255,53 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
-            tooltip: 'Очистить месяц',
-            onPressed: () async {
-              final monthStr = DateFormat('yyyy-MM').format(_currentMonth);
-              final confirm = await showDialog<bool>(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  backgroundColor: const Color(0xFF16161A),
-                  title: const Text('Очистить месяц?'),
-                  content: const Text('Все смены за этот месяц будут удалены.'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.redAccent,
-                        foregroundColor: Colors.white,
+          if (!_selectionMode)
+            IconButton(
+              icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
+              tooltip: 'Очистить месяц',
+              onPressed: () async {
+                final monthStr = DateFormat('yyyy-MM').format(_currentMonth);
+                final confirm = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    backgroundColor: const Color(0xFF16161A),
+                    title: const Text('Очистить месяц?'),
+                    content:
+                        const Text('Все смены за этот месяц будут удалены.'),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text('Отмена')),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                          foregroundColor: Colors.white,
+                        ),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Удалить'),
                       ),
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text('Удалить'),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                await DatabaseHelper.instance.clearMonthShifts(monthStr);
-                await _loadSchedule();
-                await _updateWidgetData();
-              }
-            },
-          ),
+                    ],
+                  ),
+                );
+                if (confirm == true) {
+                  await DatabaseHelper.instance.clearMonthShifts(monthStr);
+                  await _loadSchedule();
+                  await _updateWidgetData();
+                }
+              },
+            ),
           IconButton(
             icon: const Icon(Icons.chevron_left),
             onPressed: () => setState(() {
-              _currentMonth = DateTime(_currentMonth.year, _currentMonth.month - 1);
+              _currentMonth =
+                  DateTime(_currentMonth.year, _currentMonth.month - 1);
             }),
           ),
           IconButton(
             icon: const Icon(Icons.chevron_right),
             onPressed: () => setState(() {
-              _currentMonth = DateTime(_currentMonth.year, _currentMonth.month + 1);
+              _currentMonth =
+                  DateTime(_currentMonth.year, _currentMonth.month + 1);
             }),
           ),
         ],
@@ -301,130 +309,188 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-            child: Row(
               children: [
-                const Text('Шаблон:', style: TextStyle(color: Colors.grey)),
-                const SizedBox(width: 10),
-                ...['5/2', '2/2', '3/1', '3/3'].map((p) => Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ActionChip(
-                    label: Text(p),
-                    backgroundColor: const Color(0xFF16161A),
-                    labelStyle: const TextStyle(color: Colors.white),
-                    onPressed: () => _applyPattern(p),
-                  ),
-                )),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
-                  .map((d) => Expanded(
-                child: Center(
-                  child: Text(d, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-                ),
-              ))
-                  .toList(),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 7,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-              ),
-              itemCount: firstWeekday - 1 + lastDay.day,
-              itemBuilder: (context, index) {
-                if (index < firstWeekday - 1) return const SizedBox.shrink();
-                final day = index - (firstWeekday - 1) + 1;
-                final date = DateTime(_currentMonth.year, _currentMonth.month, day);
-                final dateStr = DateFormat('yyyy-MM-dd').format(date);
-                final shift = _shifts.firstWhere(
-                      (s) => s.date == dateStr,
-                  orElse: () => ScheduleShift(date: dateStr),
-                );
-                final isToday = date.day == DateTime.now().day &&
-                    date.month == DateTime.now().month &&
-                    date.year == DateTime.now().year;
-
-                return GestureDetector(
-                  onLongPress: () {
-                    setState(() {
-                      _selectionMode = true;
-                      _selectedDates.add(dateStr);
-                    });
-                  },
-                  onTap: () {
-                    if (_selectionMode) {
-                      setState(() {
-                        if (_selectedDates.contains(dateStr)) {
-                          _selectedDates.remove(dateStr);
-                        } else {
-                          _selectedDates.add(dateStr);
-                        }
-                      });
-                    } else {
-                      _showShiftDialog(dateStr);
-                    }
-                  },
-                  child: Container(
+                if (_selectionMode)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: shift.isDayOff
-                          ? const Color(0xFF16161A)
-                          : shift.shiftStart != null
-                          ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
-                          : Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: isToday ? Border.all(color: const Color(0xFFC77DFF), width: 2) : null,
+                      color: const Color(0xFF16161A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: const Color(0xFF9D4EDD).withValues(alpha: 0.5),
+                      ),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    child: Row(
                       children: [
-                        if (_selectionMode)
-                          Checkbox(
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
-                            value: _selectedDates.contains(dateStr),
-                            onChanged: (value) {
-                              setState(() {
-                                if (value == true) {
-                                  _selectedDates.add(dateStr);
-                                } else {
-                                  _selectedDates.remove(dateStr);
-                                }
-                              });
-                            },
-                          ),
-                        Text(
-                          '$day',
-                          style: TextStyle(
-                            color: shift.isDayOff ? Colors.grey : Colors.white,
-                            fontWeight: isToday ? FontWeight.bold : FontWeight.normal,
+                        Expanded(
+                          child: Text(
+                            'Выбрано: ${_selectedDates.length}',
+                            style: const TextStyle(
+                              color: Color(0xFFC77DFF),
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
-                        if (shift.shiftStart != null)
-                          Text(
-                            shift.shiftStart!.substring(0, 5),
-                            style: const TextStyle(color: Colors.white, fontSize: 9),
-                          ),
+                        TextButton(
+                          onPressed: () =>
+                              setState(() => _selectAllDays()),
+                          child: const Text('Выбрать все'),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete,
+                              color: Colors.redAccent),
+                          tooltip: 'Удалить выбранные',
+                          onPressed:
+                              _selectedDates.isEmpty ? null : _deleteSelected,
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          tooltip: 'Отмена',
+                          onPressed: _exitSelectionMode,
+                        ),
                       ],
                     ),
                   ),
-                );
-              },
+                Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: Row(
+                    children: [
+                      const Text('Шаблон:',
+                          style: TextStyle(color: Colors.grey)),
+                      const SizedBox(width: 10),
+                      ...['5/2', '2/2', '3/1', '3/3'].map((p) => Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: ActionChip(
+                              label: Text(p),
+                              backgroundColor: const Color(0xFF16161A),
+                              labelStyle: const TextStyle(color: Colors.white),
+                              onPressed: () => _applyPattern(p),
+                            ),
+                          )),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+                        .map((d) => Expanded(
+                              child: Center(
+                                child: Text(d,
+                                    style: const TextStyle(
+                                        color: Colors.grey, fontSize: 12)),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 7,
+                      mainAxisSpacing: 4,
+                      crossAxisSpacing: 4,
+                    ),
+                    itemCount: firstWeekday - 1 + lastDay.day,
+                    itemBuilder: (context, index) {
+                      if (index < firstWeekday - 1) return const SizedBox.shrink();
+                      final day = index - (firstWeekday - 1) + 1;
+                      final date = DateTime(
+                          _currentMonth.year, _currentMonth.month, day);
+                      final dateStr = DateFormat('yyyy-MM-dd').format(date);
+                      final shift = _shifts.firstWhere(
+                        (s) => s.date == dateStr,
+                        orElse: () => ScheduleShift(date: dateStr),
+                      );
+                      final isToday = date.day == DateTime.now().day &&
+                          date.month == DateTime.now().month &&
+                          date.year == DateTime.now().year;
+
+                      return GestureDetector(
+                        onLongPress: () {
+                          setState(() {
+                            _selectionMode = true;
+                            _selectedDates.add(dateStr);
+                          });
+                        },
+                        onTap: () {
+                          if (_selectionMode) {
+                            setState(() {
+                              if (_selectedDates.contains(dateStr)) {
+                                _selectedDates.remove(dateStr);
+                              } else {
+                                _selectedDates.add(dateStr);
+                              }
+                            });
+                          } else {
+                            _showShiftDialog(dateStr);
+                          }
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: shift.isDayOff
+                                ? const Color(0xFF16161A)
+                                : shift.shiftStart != null
+                                    ? const Color(0xFF9D4EDD)
+                                        .withValues(alpha: 0.3)
+                                    : Colors.white.withValues(alpha: 0.05),
+                            borderRadius: BorderRadius.circular(8),
+                            border: isToday
+                                ? Border.all(
+                                    color: const Color(0xFFC77DFF), width: 2)
+                                : null,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              if (_selectionMode)
+                                Checkbox(
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: VisualDensity.compact,
+                                  value: _selectedDates.contains(dateStr),
+                                  onChanged: (value) {
+                                    setState(() {
+                                      if (value == true) {
+                                        _selectedDates.add(dateStr);
+                                      } else {
+                                        _selectedDates.remove(dateStr);
+                                      }
+                                    });
+                                  },
+                                ),
+                              Text(
+                                '$day',
+                                style: TextStyle(
+                                  color: shift.isDayOff
+                                      ? Colors.grey
+                                      : Colors.white,
+                                  fontWeight: isToday
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                              if (shift.shiftStart != null)
+                                Text(
+                                  shift.shiftStart!.substring(0, 5),
+                                  style: const TextStyle(
+                                      color: Colors.white, fontSize: 9),
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ),
-        ],
-      ),
     );
   }
 }
