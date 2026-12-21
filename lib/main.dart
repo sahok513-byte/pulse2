@@ -11,6 +11,7 @@ import 'database.dart';
 import 'duration_format.dart';
 import 'models.dart';
 import 'generator.dart';
+import 'combo_engine.dart';
 import 'inventory_screen.dart';
 import 'settings_screen.dart';
 import 'task_detail_screen.dart';
@@ -302,6 +303,17 @@ class _TodayScreenState extends State<TodayScreen> {
         tasks = await DatabaseHelper.instance.getTasks();
       }
 
+      // Уведомления для активного пояса
+      for (final t in tasks) {
+        if (t.isBeltOrBg && t.id != null) {
+          if (t.status == 'active' || t.status == 'paused') {
+            await scheduleBeltCheckReminder(t);
+          } else {
+            await cancelBeltCheckReminder(t.id!);
+          }
+        }
+      }
+
       final inventory = await DatabaseHelper.instance.getItems();
       final points = await DatabaseHelper.instance.getPoints();
       final streak = prefs.getInt('streak_count') ?? 0;
@@ -453,7 +465,11 @@ class _TodayScreenState extends State<TodayScreen> {
       return;
     }
 
-    if (result.extendTaskId == null && limitReached) {
+    // Дневной лимит применяем только к совершенно новой одиночной задаче
+    if (result.combo == null &&
+        result.extendTaskId == null &&
+        result.newTask != null &&
+        limitReached) {
       if (!mounted) return;
       showTopToast(
         context,
@@ -467,7 +483,36 @@ class _TodayScreenState extends State<TodayScreen> {
       await prefs.setBool('force_rare', false);
     }
 
-    if (result.extendTaskId != null) {
+    if (result.combo != null) {
+      final combo = result.combo!;
+      if (combo.mergeTaskId != null) {
+        final data = <String, dynamic>{
+          'title': combo.title,
+          'kind': 'combo',
+          'combo_key': combo.key,
+          'combo_members': combo.members.join(','),
+          'slot_cost': combo.slotCost,
+          'reward': combo.reward,
+          'penalty': combo.penalty,
+          'bpm': combo.bpm,
+        };
+        if (combo.durationSec > 0) {
+          data['duration_sec'] = combo.durationSec;
+          data['subtitle'] = ComboEngine.formatDuration(combo.durationSec);
+        }
+        await DatabaseHelper.instance.updateTask(combo.mergeTaskId!, data);
+      }
+      for (final delId in combo.idsToDelete) {
+        await DatabaseHelper.instance.deleteTask(delId);
+      }
+      if (mounted) {
+        showTopToast(
+          context,
+          result.message ?? combo.message,
+          icon: Icons.auto_awesome,
+        );
+      }
+    } else if (result.extendTaskId != null) {
       await DatabaseHelper.instance
           .extendTask(result.extendTaskId!, result.addSec, result.addReward);
       if (mounted) {
@@ -477,7 +522,7 @@ class _TodayScreenState extends State<TodayScreen> {
           icon: Icons.all_inclusive,
         );
       }
-    } else {
+    } else if (result.newTask != null) {
       await DatabaseHelper.instance.addTask(result.newTask!);
     }
     _loadAll();
@@ -1023,14 +1068,29 @@ class _TodayScreenState extends State<TodayScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    task.title,
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      decoration: isDone ? TextDecoration.lineThrough : null,
-                      color: isDone ? Colors.grey : Colors.white,
-                    ),
+                  Row(
+                    children: [
+                      if (task.isCombo) ...[
+                        const Icon(
+                          Icons.auto_awesome,
+                          size: 14,
+                          color: Color(0xFFC77DFF),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Text(
+                          task.title,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            decoration:
+                                isDone ? TextDecoration.lineThrough : null,
+                            color: isDone ? Colors.grey : Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 3),
                   Text(
