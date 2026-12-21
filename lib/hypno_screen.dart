@@ -1,0 +1,901 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'database.dart';
+import 'hypno_engine.dart';
+import 'models.dart';
+import 'services.dart';
+import 'top_toast.dart';
+
+class HypnoScreen extends StatefulWidget {
+  final TaskItem task;
+  const HypnoScreen({super.key, required this.task});
+
+  @override
+  State<HypnoScreen> createState() => _HypnoScreenState();
+}
+
+class _HypnoScreenState extends State<HypnoScreen>
+    with TickerProviderStateMixin {
+  late TaskItem _task;
+  List<TaskItem> _allTasks = [];
+  bool _isLoading = true;
+  bool _busy = false;
+
+  bool _vr = false;
+  int _totalSec = 0;
+  int _elapsedSec = 0;
+  Timer? _ticker;
+  bool _isPulse = false;
+  int _tickCount = 0;
+  bool _completing = false;
+
+  bool _wordsEnabled = false;
+  String _wordsCategory = 'general';
+  String _wordsCustom = '';
+  bool _wordsHasCustom = false;
+  final List<_HypnoWord> _words = [];
+  final math.Random _rng = math.Random();
+
+  static const Map<String, List<String>> _defaultWords = {
+    'general': [
+      'растворись в ритме',
+      'слушай пульс',
+      'дыши ровно',
+      'ты в гипнозе',
+      'не сопротивляйся',
+      'следуй за ритмом',
+      'ещё глубже',
+      'просто слушай',
+    ],
+    'toy': [
+      'глубже в ритм',
+      'держи темп',
+      'расслабься',
+      'дыши',
+      'ещё',
+      'не останавливайся',
+      'слушай пульс',
+    ],
+    'oral': [
+      'дыши носом',
+      'не спеши',
+      'глубже',
+      'ровнее',
+      'в такт',
+      'держи ритм',
+      'продолжай',
+    ],
+    'chastity': [
+      'терпи',
+      'потерпи ещё',
+      'ты справляешься',
+      'осталось немного',
+      'держится',
+      'молодец',
+      'в замке',
+    ],
+  };
+
+  bool get _isActive => _task.status == 'active';
+  bool get _isPlanned => _task.status == 'planned';
+
+  @override
+  void initState() {
+    super.initState();
+    _task = widget.task;
+    _loadWords();
+    _reload();
+  }
+
+  Future<void> _loadWords() async {
+    final prefs = await SharedPreferences.getInstance();
+    final enabled = prefs.getBool('hypno_enabled') ?? false;
+    final cat = prefs.getString('hypno_category') ?? 'general';
+    final hasKey = prefs.containsKey('hypno_custom');
+    String custom = '';
+    if (hasKey) {
+      try {
+        final v = prefs.get('hypno_custom');
+        if (v is List) {
+          custom = v.map((e) => e.toString()).join('\n');
+        } else if (v is String) {
+          custom = v;
+        }
+      } catch (_) {
+        custom = '';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _wordsEnabled = enabled;
+      _wordsCategory = cat;
+      _wordsCustom = custom;
+      _wordsHasCustom = hasKey;
+    });
+  }
+
+  List<String> _activeWordList() {
+    final customWords = _wordsCustom
+        .split(RegExp(r'[\n|]+'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (_wordsHasCustom) return customWords;
+    return _defaultWords[_wordsCategory] ?? _defaultWords['general']!;
+  }
+
+  Future<void> _reload() async {
+    final prefs = await SharedPreferences.getInstance();
+    final all = await DatabaseHelper.instance.getTasks();
+    TaskItem? mine;
+    for (final t in all) {
+      if (t.id == _task.id) mine = t;
+    }
+    if (mine == null) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+    final durFromSettings =
+        (prefs.getInt('hypno_duration_min') ?? HypnoEngine.defaultDurationMin) *
+            60;
+    final total = mine.hypnoDurationSec ?? mine.durationSec ?? durFromSettings;
+    int elapsed = 0;
+    if (mine.status == 'active' && mine.startedAt != null) {
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      elapsed = ((nowMs - mine.startedAt!) / 1000).round() -
+          (mine.pausedTotalSec ?? 0);
+      if (elapsed < 0) elapsed = 0;
+    }
+    if (!mounted) return;
+    setState(() {
+      _allTasks = all;
+      _task = mine!;
+      _totalSec = total;
+      _elapsedSec = elapsed;
+      _isLoading = false;
+    });
+    if (_task.status == 'active') {
+      _startTicker();
+      _applyOrientation();
+      if (_elapsedSec >= _totalSec && !_completing) {
+        Future.microtask(() => _complete());
+      }
+    }
+  }
+
+  List<TaskItem> get _candidates {
+    final res = <TaskItem>[];
+    for (final t in _allTasks) {
+      if (t.id == null) continue;
+      if (t.isHypno) continue;
+      if (t.isBeltOrBg) continue;
+      if (t.kind == 'daily') continue;
+      if (t.status == 'active' ||
+          t.status == 'paused' ||
+          t.status == 'planned') {
+        res.add(t);
+      }
+    }
+    return res;
+  }
+
+  TaskItem? get _belt {
+    for (final t in _allTasks) {
+      if (t.isBeltOrBg &&
+          (t.status == 'active' || t.status == 'paused')) {
+        return t;
+      }
+    }
+    return null;
+  }
+
+  List<TaskItem> _membersFrom(List<int> ids) {
+    final res = <TaskItem>[];
+    for (final id in ids) {
+      for (final t in _allTasks) {
+        if (t.id == id) {
+          res.add(t);
+          break;
+        }
+      }
+    }
+    return res;
+  }
+
+  Future<void> _toggleMember(TaskItem t) async {
+    if (t.id == null || t.isBeltOrBg) return;
+    if (!_isPlanned) return;
+    final ids = _task.hypnoMemberIds.toList();
+    if (ids.contains(t.id)) {
+      ids.remove(t.id);
+    } else {
+      ids.add(t.id!);
+    }
+    final idsStr = ids.isEmpty ? null : ids.join(',');
+    await DatabaseHelper.instance.updateTask(_task.id!, {
+      'hypno_members': idsStr,
+    });
+    await _reload();
+  }
+
+  Future<void> _start() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final members = _membersFrom(_task.hypnoMemberIds);
+      final H = _totalSec > 0 ? _totalSec : HypnoEngine.defaultDurationSec();
+      final reward = HypnoEngine.calculateReward(members, H);
+      final penalty = HypnoEngine.calculatePenalty(members, H);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'status': 'active',
+        'started_at': now,
+        'paused_total_sec': 0,
+        'duration_sec': H,
+        'hypno_duration_sec': H,
+        'reward': reward,
+        'penalty': penalty,
+      });
+      for (final m in members) {
+        if (m.id != null) {
+          await DatabaseHelper.instance.updateTask(m.id!, {
+            'status': 'in_hypno',
+          });
+        }
+      }
+      await _reload();
+      await _applyOrientation();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _complete() async {
+    if (_completing) return;
+    if (_task.id == null) return;
+    _completing = true;
+    _ticker?.cancel();
+    try {
+      final members = _membersFrom(_task.hypnoMemberIds);
+      final H = _totalSec;
+      final reward = HypnoEngine.calculateReward(members, H);
+      final penalty = HypnoEngine.calculatePenalty(members, H);
+      await DatabaseHelper.instance.updateTask(_task.id!, {
+        'status': 'done',
+        'reward': reward,
+        'penalty': penalty,
+      });
+      for (final m in members) {
+        if (m.id != null) {
+          await DatabaseHelper.instance.updateTask(m.id!, {'status': 'done'});
+        }
+      }
+      await DatabaseHelper.instance.addPointsLog(PointsLog(
+        taskId: _task.id!,
+        delta: reward,
+        reason: 'hypno',
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
+      await updateStreak();
+      await checkAchievements();
+      if (mounted) {
+        showTopToast(
+          context,
+          'Гипноз завершён! +$reward ⭐',
+          icon: Icons.auto_awesome,
+        );
+        Navigator.pop(context);
+      }
+    } finally {
+      _completing = false;
+    }
+  }
+
+  Future<void> _stop() async {
+    if (_task.id == null) return;
+    _ticker?.cancel();
+    final members = _membersFrom(_task.hypnoMemberIds);
+    final H = _totalSec;
+    final penalty = HypnoEngine.calculatePenalty(members, H);
+    await DatabaseHelper.instance.updateTask(_task.id!, {
+      'status': 'stopped',
+      'penalty': penalty,
+    });
+    for (final m in members) {
+      if (m.id != null) {
+        await DatabaseHelper.instance.updateTask(m.id!, {'status': 'stopped'});
+      }
+    }
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: _task.id!,
+      delta: -penalty,
+      reason: 'hypno_stop',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    if (mounted) {
+      showTopToast(
+        context,
+        'Гипноз прерван. Штраф: −$penalty ⭐',
+        icon: Icons.stop_circle_outlined,
+      );
+      Navigator.pop(context);
+    }
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final started = _task.startedAt;
+      if (started == null) return;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final e = ((nowMs - started) / 1000).round() - (_task.pausedTotalSec ?? 0);
+      final clamped = e < 0 ? 0 : e;
+      setState(() {
+        _elapsedSec = clamped;
+        _isPulse = !_isPulse;
+        _tickCount++;
+      });
+      if (_tickCount % 2 == 0) _spawnWord();
+      if (clamped >= _totalSec && !_completing) {
+        _complete();
+      }
+    });
+  }
+
+  void _spawnWord() {
+    if (!_wordsEnabled) return;
+    if (_words.length >= 3) return;
+    final list = _activeWordList();
+    if (list.isEmpty) return;
+    final text = list[_rng.nextInt(list.length)];
+    final angle = _rng.nextDouble() * math.pi * 2;
+    final controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 4500),
+    );
+    final anim = CurvedAnimation(parent: controller, curve: Curves.easeOut);
+    final w = _HypnoWord(
+      text: text,
+      angle: angle,
+      controller: controller,
+      animation: anim,
+    );
+    _words.add(w);
+    controller.forward().whenComplete(() {
+      if (!mounted) {
+        controller.dispose();
+        return;
+      }
+      setState(() => _words.remove(w));
+      controller.dispose();
+    });
+  }
+
+  Future<void> _applyOrientation() async {
+    if (_vr) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+      ]);
+    }
+  }
+
+  Future<void> _toggleMode() async {
+    setState(() => _vr = !_vr);
+    if (_isActive) {
+      await _applyOrientation();
+    }
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    for (final w in List<_HypnoWord>.from(_words)) {
+      try {
+        w.controller.dispose();
+      } catch (_) {}
+    }
+    _words.clear();
+    SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+    ]);
+    super.dispose();
+  }
+
+  String _fmtCountdown(int sec) {
+    final m = sec ~/ 60;
+    final s = sec % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_isPlanned) return _buildPreStart();
+    if (_isActive) return _buildSession();
+    return const Scaffold(
+      backgroundColor: Colors.black,
+      body: Center(
+        child: Text(
+          'Гипноз завершён',
+          style: TextStyle(color: Colors.white70),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPreStart() {
+    final belt = _belt;
+    final candidates = _candidates;
+    final selectedIds = _task.hypnoMemberIds.toSet();
+    final durText = _totalSec > 0
+        ? HypnoEngine.formatDuration(_totalSec)
+        : HypnoEngine.formatDuration(HypnoEngine.defaultDurationSec());
+
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F0F13),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: const Text('Гипноз'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1A1226),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFC77DFF), width: 1.4),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.blur_on, color: Color(0xFFC77DFF), size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Погружение',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Длительность: $durText',
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Режим',
+            style: TextStyle(
+              fontSize: 15,
+              color: Color(0xFFC77DFF),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _modeButton('Телефон', !_vr, () {
+                  setState(() => _vr = false);
+                }),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _modeButton('VR-очки', _vr, () {
+                  setState(() => _vr = true);
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'В гипнозе',
+            style: TextStyle(
+              fontSize: 15,
+              color: Color(0xFFC77DFF),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Пояс верности — всегда в фокусе, его не убрать. Остальные — по желанию.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 6),
+          if (belt != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2A1A3A),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF9D4EDD)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.lock_outline,
+                      color: Color(0xFFC77DFF), size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      belt.title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const Text(
+                    'в фокусе',
+                    style: TextStyle(fontSize: 12, color: Color(0xFFC77DFF)),
+                  ),
+                ],
+              ),
+            ),
+          ...candidates.map((t) {
+            final checked = selectedIds.contains(t.id);
+            final isAtmos = HypnoEngine.isAtmosphere(t);
+            return CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: checked,
+              onChanged: (_) => _toggleMember(t),
+              activeColor: const Color(0xFF9D4EDD),
+              title: Text(
+                t.title,
+                style: const TextStyle(fontSize: 14),
+              ),
+              subtitle: Text(
+                isAtmos
+                    ? 'Атмосфера · 0 к награде'
+                    : '${t.subtitle} · ×${HypnoEngine.percentKept(t, _totalSec).toStringAsFixed(2)}',
+                style: const TextStyle(fontSize: 11, color: Colors.grey),
+              ),
+            );
+          }),
+          if (candidates.isEmpty && belt == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                'Нет доступных тасков для погружения',
+                style: TextStyle(color: Colors.grey, fontSize: 13),
+              ),
+            ),
+          const SizedBox(height: 12),
+          const Text(
+            'Атмосферные таски (одежда, макияж и т.п.) попадают в сцену, но дают 0 к награде и штрафу.',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF9D4EDD),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              onPressed: _busy ? null : _start,
+              child: const Text(
+                '▶ Начать гипноз',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _modeButton(String label, bool selected, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFF5B2E7F)
+              : const Color(0xFF222228),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: selected ? const Color(0xFF9D4EDD) : Colors.white12,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+              color: selected ? Colors.white : Colors.grey,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSession() {
+    final remaining = (_totalSec - _elapsedSec).clamp(0, _totalSec);
+
+    if (_vr) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            Row(
+              children: [
+                Expanded(child: _buildStage(compact: true)),
+                Expanded(child: _buildStage(compact: true)),
+              ],
+            ),
+            Positioned(
+              top: 12,
+              right: 12,
+              child: Opacity(
+                opacity: 0.45,
+                child: IconButton(
+                  icon: const Icon(Icons.smartphone, color: Colors.white),
+                  onPressed: _toggleMode,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Column(
+        children: [
+          Expanded(child: _buildStage(compact: false)),
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+            decoration: const BoxDecoration(
+              color: Color(0xFF0F0F13),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Осталось: ${_fmtCountdown(remaining)}',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFFC77DFF),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      _task.title,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _membersSummary(),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _toggleMode,
+                        icon: const Icon(Icons.vrpano, size: 18),
+                        label: const Text('VR'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFC77DFF),
+                          side: const BorderSide(color: Color(0xFF9D4EDD)),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _stop,
+                        icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                        label: const Text('Стоп'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.redAccent,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _membersSummary() {
+    final members = _membersFrom(_task.hypnoMemberIds);
+    final belt = _belt;
+    if (members.isEmpty && belt == null) {
+      return const Text(
+        'Погружение идёт — слушай ритм',
+        style: TextStyle(fontSize: 12, color: Colors.grey),
+      );
+    }
+    final parts = <String>[];
+    if (belt != null) parts.add('Пояс');
+    parts.addAll(members.map((m) => m.title));
+    return Text(
+      'В гипнозе: ${parts.join(' · ')}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 12, color: Color(0xFFE0C3FC)),
+    );
+  }
+
+  Widget _buildStage({required bool compact}) {
+    final remaining = (_totalSec - _elapsedSec).clamp(0, _totalSec);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxDist =
+            math.max(constraints.maxWidth, constraints.maxHeight) * 0.55;
+        final baseSize = compact ? 80.0 : 120.0;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment.center,
+                    radius: 0.9,
+                    colors: [
+                      Color(0xFF2A0F3A),
+                      Color(0xFF000000),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 900),
+                width: _isPulse ? baseSize * 1.5 : baseSize,
+                height: _isPulse ? baseSize * 1.5 : baseSize,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7B2CBF),
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF9D4EDD).withValues(
+                          alpha: _isPulse ? 0.85 : 0.25),
+                      blurRadius: _isPulse ? 60 : 18,
+                      spreadRadius: _isPulse ? 14 : 2,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Stack(
+                  children: _words.map((w) {
+                    return AnimatedBuilder(
+                      animation: w.animation,
+                      builder: (context, child) {
+                        final t = w.animation.value;
+                        final dist = maxDist * t;
+                        final dx = math.cos(w.angle) * dist;
+                        final dy = math.sin(w.angle) * dist;
+                        final opacity =
+                            t < 0.15 ? t / 0.15 : (1.0 - (t - 0.15) / 0.85);
+                        return Align(
+                          alignment: Alignment.center,
+                          child: Transform.translate(
+                            offset: Offset(dx, dy),
+                            child: Opacity(
+                              opacity: opacity.clamp(0.0, 1.0),
+                              child: Text(
+                                w.text,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: const Color(0xFFE0C3FC),
+                                  fontSize: compact ? 16 : 20,
+                                  fontWeight: FontWeight.w600,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Color(0xFF9D4EDD),
+                                      blurRadius: 18,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: Text(w.text),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+            Positioned(
+              top: compact ? 20 : 28,
+              left: compact ? 16 : 24,
+              child: Text(
+                _fmtCountdown(remaining),
+                style: TextStyle(
+                  fontSize: compact ? 18 : 22,
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            if (compact)
+              const Positioned(
+                bottom: 14,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Text(
+                    'VR · стерео',
+                    style: TextStyle(fontSize: 10, color: Colors.white38),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _HypnoWord {
+  final String text;
+  final double angle;
+  final AnimationController controller;
+  final Animation<double> animation;
+
+  _HypnoWord({
+    required this.text,
+    required this.angle,
+    required this.controller,
+    required this.animation,
+  });
+}
