@@ -203,6 +203,100 @@ class _RewardsScreenState extends State<RewardsScreen> {
     _load();
   }
 
+  Future<void> _buyFreezeStreak() async {
+    if (_points < 50) {
+      _snack('Не хватает баллов: нужно 50, есть $_points');
+      return;
+    }
+    if (!await _confirm('Заморозка стрика', 50)) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('freeze_streak', true);
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0,
+      delta: -50,
+      reason: 'spend_freeze_streak',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    _snack('Заморозка стрика активирована');
+    _load();
+  }
+
+  Future<void> _buyDailySkip() async {
+    if (_points < 40) {
+      _snack('Не хватает баллов: нужно 40, есть $_points');
+      return;
+    }
+    if (!await _confirm('Пропуск ежедневки', 40)) return;
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final today =
+        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    await prefs.setString('daily_skip', today);
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0,
+      delta: -40,
+      reason: 'spend_daily_skip',
+      timestamp: now.millisecondsSinceEpoch,
+    ));
+    _snack('Ежедневные задания пропущены на сегодня');
+    _load();
+  }
+
+  Future<void> _buyRefundPenalty() async {
+    if (_points < 60) {
+      _snack('Не хватает баллов: нужно 60, есть $_points');
+      return;
+    }
+    if (!await _confirm('Снятие штрафа', 60)) return;
+    final logs = await DatabaseHelper.instance.getPointsLog();
+    PointsLog? negative;
+    for (final log in logs.reversed) {
+      if (log.delta < 0) {
+        negative = log;
+        break;
+      }
+    }
+    if (negative != null) {
+      await DatabaseHelper.instance.addPointsLog(PointsLog(
+        taskId: negative.taskId,
+        delta: -negative.delta,
+        reason: 'refund',
+        timestamp: DateTime.now().millisecondsSinceEpoch,
+      ));
+    }
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0,
+      delta: -60,
+      reason: 'spend_refund',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    _snack(negative == null ? 'Отрицательных записей нет' : 'Штраф снят');
+    _load();
+  }
+
+  Future<void> _buyExtraSlot() async {
+    if (_points < 75) {
+      _snack('Не хватает баллов: нужно 75, есть $_points');
+      return;
+    }
+    if (!await _confirm('Дополнительный слот', 75)) return;
+    final prefs = await SharedPreferences.getInstance();
+    final now = DateTime.now();
+    final midnight = DateTime(now.year, now.month, now.day + 1);
+    final base = prefs.getInt('base_max_tasks') ?? prefs.getInt('max_tasks') ?? 5;
+    await prefs.setInt('base_max_tasks', base);
+    await prefs.setInt('extra_slot_until', midnight.millisecondsSinceEpoch);
+    await prefs.setInt('max_tasks', base + 1);
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: 0,
+      delta: -75,
+      reason: 'spend_extra_slot',
+      timestamp: now.millisecondsSinceEpoch,
+    ));
+    _snack('Дополнительный слот активен до полуночи');
+    _load();
+  }
+
   Future<void> _buyFreedom(int hours, int price, String label) async {
     if (_freedomActive) {
       _snack('Свобода уже активна (осталось ${_freedomLeft()})');
@@ -297,6 +391,16 @@ class _RewardsScreenState extends State<RewardsScreen> {
           _buildRewardCard(Icons.beach_access, 'День свободы',
               '24 часа без новых заданий', 400,
                   () => _buyFreedom(24, 400, 'День свободы')),
+          _buildRewardCard(Icons.ac_unit, 'Заморозка стрика',
+              'Защищает стрик от сброса', 50, _buyFreezeStreak),
+          _buildRewardCard(Icons.skip_next, 'Пропуск ежедневки',
+              'Ежедневные задания на сегодня не генерируются', 40,
+              _buyDailySkip),
+          _buildRewardCard(Icons.money_off, 'Снятие штрафа',
+              'Возвращает последнюю отрицательную запись', 60,
+              _buyRefundPenalty),
+          _buildRewardCard(Icons.add_box, 'Дополнительный слот',
+              'Добавляет слот до полуночи', 75, _buyExtraSlot),
           const SizedBox(height: 40),
         ],
       ),

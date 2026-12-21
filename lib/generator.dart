@@ -17,6 +17,20 @@ class TaskGenerator {
 
   final List<String> _recentCategories = [];
   static const int _recentLimit = 6;
+  static const int _bpmMax = 120;
+
+  static int _bpmForTier(int tier) {
+    switch (tier) {
+      case 1:
+        return 30;
+      case 2:
+        return 60;
+      case 3:
+        return 90;
+      default:
+        return 60;
+    }
+  }
 
   static int _tierOf(String level) {
     switch (level) {
@@ -1000,6 +1014,11 @@ class TaskGenerator {
       }
     }
 
+    int? bpm = tpl['bpm'] as int?;
+    if (bpm == null) {
+      bpm = tier == 3 ? _bpmMax : _bpmForTier(tier);
+    }
+
     return GenResult(
       newTask: TaskItem(
         title: title, subtitle: subtitle, zone: tpl['zone'] as String,
@@ -1007,7 +1026,7 @@ class TaskGenerator {
         reward: reward, penalty: penalty,
         intensity: intensityVal,
         itemId: resultItem?.id, durationSec: durationSec,
-        bpm: tpl['bpm'] as int?, finisherText: finisherText,
+        bpm: bpm, finisherText: finisherText,
         kind: 'normal',
         hint: hint,
         category: selected.category,

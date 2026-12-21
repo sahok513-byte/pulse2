@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'top_toast.dart';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database.dart';
 import 'models.dart';
@@ -18,15 +20,12 @@ class TaskDetailScreen extends StatefulWidget {
 class _TaskDetailScreenState extends State<TaskDetailScreen> {
   late TaskItem _task;
   Timer? _timer;
-  Timer? _pacerTimer;
   int _elapsedSec = 0;
   bool _isPaused = false;
   bool _safetyChecked = false;
   bool _showSafetyCheckbox = true;
   int _totalPoints = 0;
   InventoryItem? _linkedItem;
-  bool _pacerFlash = false;
-  int _pacerTicks = 0;
 
   @override
   void initState() {
@@ -53,7 +52,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _isPaused = _task.status == 'paused';
     if (_task.status == 'active') {
       _startTimer();
-      _startPacer();
     }
   }
 
@@ -88,29 +86,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
   }
 
-  void _startPacer() {
-    _pacerTimer?.cancel();
-    final bpm = _task.bpm;
-    if (bpm == null || bpm <= 0) return;
-    if (_task.status != 'active' || _isPaused) return;
-
-    final intervalMs = (60000 / bpm).round();
-    _pacerTimer = Timer.periodic(Duration(milliseconds: intervalMs), (_) {
-      if (!mounted) return;
-      if (_task.status != 'active' || _isPaused) return;
-      setState(() {
-        _pacerFlash = !_pacerFlash;
-        _pacerTicks++;
-      });
-    });
-  }
-
-  void _stopPacer() {
-    _pacerTimer?.cancel();
-    _pacerTimer = null;
-    _pacerFlash = false;
-  }
-
   bool get _canComplete {
     final d = _task.durationSec;
     if (d == null || d == 0) return true;
@@ -122,6 +97,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     int? startedAt,
     int? pausedTotalSec,
     int? pausedAt,
+    int? lastCheckAt,
+    String? lastCheckPhoto,
+    int? checkIntervalSec,
   }) {
     return TaskItem(
       id: _task.id,
@@ -144,16 +122,38 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       hint: _task.hint,
       category: _task.category,
       createdAt: _task.createdAt,
+      lastCheckAt: lastCheckAt ?? _task.lastCheckAt,
+      lastCheckPhoto: lastCheckPhoto ?? _task.lastCheckPhoto,
+      checkIntervalSec: checkIntervalSec ?? _task.checkIntervalSec,
+      missedChecks: _task.missedChecks,
     );
   }
 
   void _startTask() async {
     final startedAt = DateTime.now().millisecondsSinceEpoch;
+    final prefs = await SharedPreferences.getInstance();
+    final isBelt = _task.category == 'chastity' ||
+        _task.title.toLowerCase().contains('пояс') ||
+        _task.slot == 'background';
+    final intervalHours = prefs.getInt('check_interval_hours') ?? 24;
+    final checkIntervalSec = isBelt ? intervalHours * 3600 : _task.checkIntervalSec;
+    final checkData = isBelt
+        ? {
+            'status': 'active',
+            'started_at': startedAt,
+            'paused_total_sec': 0,
+            'paused_at': null,
+            'check_interval_sec': checkIntervalSec,
+            'last_check_at': startedAt,
+          }
+        : {
+            'status': 'active',
+            'started_at': startedAt,
+            'paused_total_sec': 0,
+            'paused_at': null,
+          };
     await DatabaseHelper.instance.updateTask(_task.id!, {
-      'status': 'active',
-      'started_at': startedAt,
-      'paused_total_sec': 0,
-      'paused_at': null,
+      ...checkData,
     });
     setState(() {
       _task = _copyTask(
@@ -161,14 +161,29 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         startedAt: startedAt,
         pausedTotalSec: 0,
         pausedAt: null,
+        lastCheckAt: isBelt ? startedAt : _task.lastCheckAt,
+        checkIntervalSec: isBelt ? checkIntervalSec : _task.checkIntervalSec,
       );
       _elapsedSec = 0;
       _isPaused = false;
-      _pacerTicks = 0;
-      _pacerFlash = false;
     });
     _startTimer();
-    _startPacer();
+    if (_task.bpm != null) {
+      if (!mounted) return;
+      final remaining = _task.remaining.inSeconds > 0
+          ? _task.remaining.inSeconds
+          : (_task.durationSec ?? 60);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PacerScreen(
+            bpm: _task.bpm!,
+            durationSec: remaining,
+            isTest: false,
+          ),
+        ),
+      );
+    }
   }
 
   void _pauseTask() async {
@@ -191,10 +206,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         _isPaused = false;
       });
       _startTimer();
-      _startPacer();
     } else {
       _timer?.cancel();
-      _stopPacer();
       final pausedAt = DateTime.now().millisecondsSinceEpoch;
       await DatabaseHelper.instance.updateTask(_task.id!, {
         'status': 'paused',
@@ -207,9 +220,60 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     }
   }
 
+  Future<void> _confirmPhotoCheck() async {
+    final picker = ImagePicker();
+    final photo = await picker.pickImage(source: ImageSource.camera);
+    if (photo == null) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await DatabaseHelper.instance.updateTask(_task.id!, {
+      'last_check_at': now,
+      'last_check_photo': photo.path,
+    });
+    if (!mounted) return;
+    setState(() {
+      _task = _copyTask(
+        lastCheckAt: now,
+        lastCheckPhoto: photo.path,
+      );
+    });
+    showTopToast(
+      context,
+      'Фото-подтверждение сохранено',
+      icon: Icons.photo_camera,
+    );
+  }
+
+  Future<String> _applyMissedCheckPenalty() async {
+    final isBelt = _task.category == 'chastity' ||
+        _task.title.toLowerCase().contains('пояс') ||
+        _task.slot == 'background';
+    if (!isBelt) return '';
+    final lastCheck = _task.lastCheckAt ?? _task.startedAt;
+    if (lastCheck == null) return '';
+    final missedMs =
+        DateTime.now().millisecondsSinceEpoch - lastCheck;
+    if (missedMs <= const Duration(hours: 24).inMilliseconds) return '';
+
+    final random = Random();
+    if (random.nextBool()) {
+      final addSec = 24 * 3600;
+      final addReward = (_task.reward * 0.5).round();
+      await DatabaseHelper.instance.extendTask(_task.id!, addSec, addReward);
+      return 'Наказание: срок +24 ч';
+    }
+
+    await DatabaseHelper.instance.addPointsLog(PointsLog(
+      taskId: _task.id!,
+      delta: -100,
+      reason: 'check_missed',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+    ));
+    return 'Наказание: -100 баллов';
+  }
+
   void _stopTask() async {
     _timer?.cancel();
-    _stopPacer();
+    final missedResult = await _applyMissedCheckPenalty();
     final progress = _task.durationSec != null && _task.durationSec! > 0
         ? (_elapsedSec / _task.durationSec!).clamp(0.0, 1.0)
         : 0.0;
@@ -224,7 +288,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (mounted) {
       showTopToast(
         context,
-        'Задание остановлено. Штраф: −$penalty ⭐',
+        'Задание остановлено. Штраф: −$penalty ⭐${missedResult.isNotEmpty ? '\n$missedResult' : ''}',
         icon: Icons.stop_circle_outlined,
       );
       Navigator.pop(context);
@@ -233,7 +297,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   void _completeTask() async {
     _timer?.cancel();
-    _stopPacer();
+    final missedResult = await _applyMissedCheckPenalty();
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: _task.id!,
@@ -245,7 +309,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (mounted) {
       showTopToast(
         context,
-        'Задание выполнено! +${_task.reward} ⭐',
+        'Задание выполнено! +${_task.reward} ⭐${missedResult.isNotEmpty ? '\n$missedResult' : ''}',
         icon: Icons.check_circle_outline,
       );
       Navigator.pop(context);
@@ -265,7 +329,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _pacerTimer?.cancel();
+    _phraseHideTimer?.cancel();
+    _hypnoController?.dispose();
     super.dispose();
   }
 
@@ -283,14 +348,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ? '✓ Выполнено'
         : '⏳ ${_formatDuration(remaining)}';
 
-    final bool pacerActive =
-        _task.bpm != null && _task.status == 'active' && !_isPaused;
-
-    final Color bgColor =
-    (pacerActive && _pacerFlash) ? const Color(0xFF7B2CBF) : const Color(0xFF0F0F13);
-
     return Scaffold(
-      backgroundColor: bgColor,
+      backgroundColor: const Color(0xFF0F0F13),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -396,7 +455,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   if (_task.bpm != null) ...[
                     const SizedBox(height: 14),
                     Text(
-                      'Ритм: ${_task.bpm}/мин · Тактов: $_pacerTicks',
+                      'Ритм: ${_task.bpm}/мин',
                       style: const TextStyle(
                         color: Color(0xFFC77DFF),
                         fontWeight: FontWeight.bold,
@@ -431,6 +490,38 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         child: Text(_task.finisherText!,
                             style: const TextStyle(
                                 color: Color(0xFFC77DFF)))),
+                  ],
+                ),
+              ),
+            if (_task.status == 'active' && _task.checkOverdue)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(15),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.redAccent),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Требуется фото-подтверждение',
+                      style: TextStyle(
+                        color: Colors.redAccent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _confirmPhotoCheck,
+                        icon: const Icon(Icons.photo_camera),
+                        label: const Text('Подтвердить'),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -645,15 +736,30 @@ class PacerScreen extends StatefulWidget {
   State<PacerScreen> createState() => _PacerScreenState();
 }
 
-class _PacerScreenState extends State<PacerScreen> {
+class _PacerScreenState extends State<PacerScreen>
+    with TickerProviderStateMixin {
   Timer? _timer;
+  Timer? _phraseHideTimer;
+  AnimationController? _hypnoController;
   int _elapsedSec = 0;
   bool _isPulse = false;
   int _tickCount = 0;
+  bool _hypnoEnabled = false;
+  String _hypnoCategory = 'general';
+  String _hypnoCustom = '';
+  String _currentPhrase = '';
+  int _nextPhraseTick = 4;
+  String _lastPhrase = '';
+  final Random _random = Random();
 
   @override
   void initState() {
     super.initState();
+    _hypnoController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 350),
+    );
+    _loadHypno();
     final intervalMs = (60000 / widget.bpm).round();
     _timer = Timer.periodic(Duration(milliseconds: intervalMs), (t) {
       if (!mounted) return;
@@ -661,6 +767,106 @@ class _PacerScreenState extends State<PacerScreen> {
         _isPulse = !_isPulse;
         _tickCount++;
         _elapsedSec = ((_tickCount * intervalMs) / 1000).floor();
+        if (_hypnoEnabled && _tickCount >= _nextPhraseTick) {
+          _showHypnoPhrase();
+          _nextPhraseTick = _tickCount + 4 + _random.nextInt(5);
+        }
+      });
+    });
+  }
+
+  Future<void> _loadHypno() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      _hypnoEnabled = prefs.getBool('hypno_enabled') ?? false;
+      _hypnoCategory = prefs.getString('hypno_category') ?? 'general';
+      _hypnoCustom = prefs.getString('hypno_custom') ?? '';
+    });
+  }
+
+  void _showHypnoPhrase() {
+    final custom = _hypnoCustom
+        .split(RegExp(r'[\n|]'))
+        .map((phrase) => phrase.trim())
+        .where((phrase) => phrase.isNotEmpty)
+        .toList();
+    var phrases = custom;
+    if (phrases.isEmpty) {
+      switch (_hypnoCategory) {
+        case 'toy':
+        case 'oral':
+          phrases = _hypnoCategory == 'toy'
+              ? const [
+                  'дыши в такт',
+                  'ещё немного',
+                  'ты справляешься',
+                  'не сбивайся с ритма',
+                  'слушай пульс',
+                  'твой темп',
+                  'продолжай',
+                  'ты в ритме',
+                  'глубже в ритм',
+                  'держи темп',
+                  'расслабься',
+                  'дыши',
+                ]
+              : const [
+                  'дыши в такт',
+                  'ещё немного',
+                  'ты справляешься',
+                  'не сбивайся с ритма',
+                  'слушай пульс',
+                  'твой темп',
+                  'продолжай',
+                  'ты в ритме',
+                  'дыши носом',
+                  'не спеши',
+                  'глубже',
+                  'ровнее',
+                ];
+          break;
+        case 'chastity':
+          phrases = const [
+            'дыши в такт',
+            'ещё немного',
+            'ты справляешься',
+            'слушай пульс',
+            'твой темп',
+            'продолжай',
+            'ты в ритме',
+            'терпи',
+            'потерпи ещё',
+            'осталось немного',
+          ];
+          break;
+        default:
+          phrases = const [
+            'дыши в такт',
+            'ещё немного',
+            'ты справляешься',
+            'не сбивайся с ритма',
+            'слушай пульс',
+            'твой темп',
+            'продолжай',
+            'ты в ритме',
+          ];
+      }
+    }
+    if (phrases.isEmpty) return;
+    String phrase;
+    do {
+      phrase = phrases[_random.nextInt(phrases.length)];
+    } while (phrases.length > 1 && phrase == _lastPhrase);
+    _lastPhrase = phrase;
+    _currentPhrase = phrase;
+    _hypnoController?.forward(from: 0);
+    _phraseHideTimer?.cancel();
+    _phraseHideTimer = Timer(Duration(milliseconds: 1500 + _random.nextInt(501)), () {
+      if (!mounted) return;
+      _hypnoController?.reverse();
+      Future.delayed(const Duration(milliseconds: 350), () {
+        if (mounted) setState(() => _currentPhrase = '');
       });
     });
   }
@@ -681,6 +887,26 @@ class _PacerScreenState extends State<PacerScreen> {
       backgroundColor: Colors.black,
       body: Stack(
         children: [
+          if (_currentPhrase.isNotEmpty && _hypnoController != null)
+            IgnorePointer(
+              child: Center(
+                child: FadeTransition(
+                  opacity: _hypnoController!,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 40),
+                    child: Text(
+                      _currentPhrase,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 28,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           Center(
             child: AnimatedContainer(
               duration: animDuration,

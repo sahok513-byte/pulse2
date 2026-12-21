@@ -224,6 +224,7 @@ class _TodayScreenState extends State<TodayScreen> {
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    if (prefs.getString('daily_skip') == todayStr) return;
     final lastDaily = prefs.getString('daily_date');
     if (lastDaily == todayStr) return;
     final dailies =
@@ -232,6 +233,35 @@ class _TodayScreenState extends State<TodayScreen> {
       await DatabaseHelper.instance.addTask(d);
     }
     await prefs.setString('daily_date', todayStr);
+  }
+
+  List<TaskItem> _deduplicateTodayDailies(List<TaskItem> tasks) {
+    final now = DateTime.now();
+    final result = <TaskItem>[];
+    final latestDailyByCategory = <String, TaskItem>{};
+
+    for (final task in tasks) {
+      if (task.kind != 'daily') {
+        result.add(task);
+        continue;
+      }
+      final timestamp = task.createdAt ?? task.startedAt;
+      if (timestamp != null) {
+        final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+        if (date.year == now.year && date.month == now.month && date.day == now.day) {
+          final category = task.category;
+          final previous = latestDailyByCategory[category];
+          if (previous == null || (task.id ?? 0) >= (previous.id ?? 0)) {
+            latestDailyByCategory[category] = task;
+          }
+          continue;
+        }
+      }
+      result.add(task);
+    }
+
+    result.addAll(latestDailyByCategory.values);
+    return result;
   }
 
   void _scheduleMidnight() {
@@ -246,6 +276,13 @@ class _TodayScreenState extends State<TodayScreen> {
   Future<void> _loadAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      final extraSlotUntil = prefs.getInt('extra_slot_until') ?? 0;
+      if (extraSlotUntil > 0 &&
+          extraSlotUntil <= DateTime.now().millisecondsSinceEpoch) {
+        final baseMaxTasks = prefs.getInt('base_max_tasks') ?? 5;
+        await prefs.setInt('max_tasks', baseMaxTasks);
+        await prefs.remove('extra_slot_until');
+      }
 
       final disabled = <String, bool>{};
       final disabledList = prefs.getStringList('disabled_task_types');
@@ -272,15 +309,31 @@ class _TodayScreenState extends State<TodayScreen> {
       final level = prefs.getString('task_preset') ??
           prefs.getString('active_preset') ??
           'custom';
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       await _ensureDailyTasks(prefs, level, disabled);
+      if (prefs.getString('daily_skip') == todayStr) {
+        for (final task in await DatabaseHelper.instance.getTasks()) {
+          if (task.kind == 'daily' &&
+              task.status == 'planned' &&
+              (task.createdAt != null)) {
+            final date = DateTime.fromMillisecondsSinceEpoch(task.createdAt!);
+            if (date.year == now.year &&
+                date.month == now.month &&
+                date.day == now.day) {
+              await DatabaseHelper.instance.updateTaskStatus(task.id!, 'done');
+            }
+          }
+        }
+      }
 
-      final tasks = await DatabaseHelper.instance.getTasks();
+      final tasks = _deduplicateTodayDailies(
+        await DatabaseHelper.instance.getTasks(),
+      );
       final inventory = await DatabaseHelper.instance.getItems();
       final points = await DatabaseHelper.instance.getPoints();
       final streak = prefs.getInt('streak_count') ?? 0;
 
-      final todayStr =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final shifts = await DatabaseHelper.instance.getSchedule();
 
       final todayShift = shifts.firstWhere(
@@ -339,6 +392,7 @@ class _TodayScreenState extends State<TodayScreen> {
       if (prefs.getBool('notif_enabled') ?? true) {
         await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
       }
+      await scheduleRandomPings();
 
       if (mounted) {
         setState(() {
@@ -376,6 +430,11 @@ class _TodayScreenState extends State<TodayScreen> {
           _error = e.toString();
           _isLoading = false;
         });
+        showTopToast(
+          context,
+          'Ошибка загрузки: ${e.toString()}',
+          icon: Icons.error_outline,
+        );
       }
     }
   }
@@ -517,25 +576,29 @@ class _TodayScreenState extends State<TodayScreen> {
           : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Text(
-            'Ошибка загрузки:\n$_error',
-            style: const TextStyle(color: Colors.red, fontSize: 16),
-            textAlign: TextAlign.center,
-          ),
-        ),
-      )
           : RefreshIndicator(
         onRefresh: _loadAll,
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 130),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_error != null)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 15),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.red),
+                  ),
+                  child: Text(
+                    'Ошибка загрузки: $_error',
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -677,13 +740,61 @@ class _TodayScreenState extends State<TodayScreen> {
                     .map((t) => _buildTaskCard(t)),
                 const SizedBox(height: 20),
               ],
-              if (_tasks.any((t) => t.status == 'done')) ...[
+              if (_tasks.any((t) {
+                if (t.status != 'done') return false;
+                final timestamp = t.createdAt ?? t.startedAt;
+                if (timestamp == null) return false;
+                final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+                final now = DateTime.now();
+                return date.year == now.year &&
+                    date.month == now.month &&
+                    date.day == now.day;
+              })) ...[
                 const Text('Выполнено',
                     style: TextStyle(
                         fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 ..._tasks
-                    .where((t) => t.status == 'done')
+                    .where((t) {
+                      if (t.status != 'done') return false;
+                      final timestamp = t.createdAt ?? t.startedAt;
+                      if (timestamp == null) return false;
+                      final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+                      final now = DateTime.now();
+                      return date.year == now.year &&
+                          date.month == now.month &&
+                          date.day == now.day;
+                    })
+                    .map((t) => _buildTaskCard(t)),
+                const SizedBox(height: 20),
+              ],
+              if (_tasks.any((t) {
+                if (t.status != 'stopped') return false;
+                final timestamp = t.createdAt ?? t.startedAt;
+                if (timestamp == null) return false;
+                final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+                final now = DateTime.now();
+                return date.year == now.year &&
+                    date.month == now.month &&
+                    date.day == now.day;
+              })) ...[
+                const Text('Провалено',
+                    style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.redAccent)),
+                const SizedBox(height: 10),
+                ..._tasks
+                    .where((t) {
+                      if (t.status != 'stopped') return false;
+                      final timestamp = t.createdAt ?? t.startedAt;
+                      if (timestamp == null) return false;
+                      final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
+                      final now = DateTime.now();
+                      return date.year == now.year &&
+                          date.month == now.month &&
+                          date.day == now.day;
+                    })
                     .map((t) => _buildTaskCard(t)),
               ],
               if (_tasks.isEmpty)
@@ -744,6 +855,9 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _buildTaskTrailing(TaskItem task, bool isActive, bool isDone) {
+    if (task.status == 'stopped') {
+      return const Icon(Icons.cancel, color: Colors.redAccent, size: 28);
+    }
     if (isDone) {
       return const Icon(Icons.check_circle, color: Colors.green, size: 28);
     }
@@ -787,6 +901,7 @@ class _TodayScreenState extends State<TodayScreen> {
   Widget _buildTaskCard(TaskItem task) {
     final isActive = task.status == 'active' || task.status == 'paused';
     final isDone = task.status == 'done';
+    final isFailed = task.status == 'stopped';
 
     final linkedItem = _inventory.firstWhere(
           (i) => i.id == task.itemId,
@@ -807,6 +922,8 @@ class _TodayScreenState extends State<TodayScreen> {
               ? Border.all(color: const Color(0xFF9D4EDD), width: 1.5)
               : isDone
               ? Border.all(color: Colors.green.withOpacity(0.3))
+              : isFailed
+              ? Border.all(color: Colors.redAccent, width: 1.5)
               : null,
         ),
         child: Row(

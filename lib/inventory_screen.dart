@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 import 'database.dart';
 import 'models.dart';
 import 'custom_icons.dart';
@@ -254,19 +255,27 @@ class _InventoryScreenState extends State<InventoryScreen> {
     }
   }
 
-  void _showAddSheet() {
-    final nameController = TextEditingController();
-    String? selectedCategory;
-    String? selectedSubtype;
-    String? selectedPhotoPath;
-    final diameterCtrl = TextEditingController();
-    final lengthCtrl = TextEditingController();
-    final denCtrl = TextEditingController();
-    final sectionsCtrl = TextEditingController();
-    final sizeCtrl = TextEditingController();
-    final tailCtrl = TextEditingController();
-    final pumpsCtrl = TextEditingController();
-    String? selectedMaterial;
+  void _showAddSheet([InventoryItem? editingItem]) {
+    final nameController =
+        TextEditingController(text: editingItem?.name ?? '');
+    String? selectedCategory = editingItem?.category;
+    String? selectedSubtype = editingItem?.subtype;
+    String? selectedPhotoPath = editingItem?.photoPath;
+    final diameterCtrl = TextEditingController(
+        text: editingItem?.attrs['diameter_cm']?.toString() ?? '');
+    final lengthCtrl = TextEditingController(
+        text: editingItem?.attrs['length_cm']?.toString() ?? '');
+    final denCtrl = TextEditingController(
+        text: editingItem?.attrs['den']?.toString() ?? '');
+    final sectionsCtrl = TextEditingController(
+        text: editingItem?.attrs['sections']?.toString() ?? '');
+    final sizeCtrl = TextEditingController(
+        text: editingItem?.attrs['size']?.toString() ?? '');
+    final tailCtrl = TextEditingController(
+        text: editingItem?.attrs['tail']?.toString() ?? '');
+    final pumpsCtrl = TextEditingController(
+        text: editingItem?.attrs['pumps']?.toString() ?? '');
+    String? selectedMaterial = editingItem?.attrs['material']?.toString();
 
     showModalBottomSheet(
       context: context,
@@ -420,6 +429,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
+            ),
             );
             if (source == null) return;
             final XFile? photo =
@@ -459,8 +469,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const Text('Новый предмет',
-                      style: TextStyle(
+                  Text(editingItem == null ? 'Новый предмет' : 'Редактировать предмет',
+                      style: const TextStyle(
                           fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 16),
 
@@ -791,8 +801,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton.icon(
-                              icon: const Icon(Icons.add),
-                              label: const Text('Добавить',
+                              icon: Icon(editingItem == null ? Icons.add : Icons.save),
+                              label: Text(editingItem == null ? 'Добавить' : 'Сохранить',
                                   style: TextStyle(fontSize: 16)),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor:
@@ -849,22 +859,29 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   attrs['material'] = selectedMaterial!;
                                 }
 
-                                await DatabaseHelper.instance.addItem(
-                                  InventoryItem(
-                                    name: nameController.text.trim(),
-                                    category: selectedCategory!,
-                                    subtype: selectedSubtype!,
-                                    zone: zoneSlot['zone']!,
-                                    slot: zoneSlot['slot']!,
-                                    is18Plus: selectedCategory == 'toy' ||
-                                        selectedCategory == 'bdsm',
-                                    photoPath: selectedPhotoPath,
-                                    attrs: attrs,
-                                  ),
+                                final updatedItem = InventoryItem(
+                                  id: editingItem?.id,
+                                  name: nameController.text.trim(),
+                                  category: selectedCategory!,
+                                  subtype: selectedSubtype!,
+                                  zone: zoneSlot['zone']!,
+                                  slot: zoneSlot['slot']!,
+                                  is18Plus: selectedCategory == 'toy' ||
+                                      selectedCategory == 'bdsm',
+                                  photoPath: selectedPhotoPath,
+                                  attrs: attrs,
                                 );
+                                if (editingItem == null) {
+                                  await DatabaseHelper.instance.addItem(updatedItem);
+                                } else {
+                                  await DatabaseHelper.instance.updateItem(
+                                      editingItem.id!, updatedItem);
+                                }
                                 showTopToast(
                                   context,
-                                  'Предмет добавлен в гардероб',
+                                  editingItem == null
+                                      ? 'Предмет добавлен в гардероб'
+                                      : 'Предмет сохранён',
                                   icon: Icons.checkroom,
                                 );
                                 Navigator.pop(context);
@@ -887,16 +904,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   void _deleteItem(int id) async {
-    for (final item in _items) {
-      if (item.id == id && item.photoPath != null) {
-        try {
-          final f = File(item.photoPath!);
-          if (await f.exists()) await f.delete();
-        } catch (_) {}
-      }
-    }
+    final removed = _items.firstWhere(
+      (item) => item.id == id,
+      orElse: () => InventoryItem(name: '', category: '', zone: ''),
+    );
     await DatabaseHelper.instance.deleteItem(id);
-    _loadItems();
+    await _loadItems();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Предмет удалён'),
+        duration: const Duration(seconds: 10),
+        action: SnackBarAction(
+          label: 'Отменить',
+          onPressed: () async {
+            final db = await DatabaseHelper.instance.database;
+            final map = removed.toMap();
+            map['id'] = removed.id;
+            await db.insert(
+              'items',
+              map,
+              conflictAlgorithm: ConflictAlgorithm.replace,
+            );
+            await _loadItems();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -939,7 +973,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
               child: const Icon(Icons.delete, color: Colors.white),
             ),
             onDismissed: (_) => _deleteItem(item.id!),
-            child: Container(
+            child: GestureDetector(
+              onTap: () => _showAddSheet(item),
+              child: Container(
               margin: const EdgeInsets.only(bottom: 10),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(

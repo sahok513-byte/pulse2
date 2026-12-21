@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:intl/intl.dart';
+import 'dart:math';
 import 'database.dart';
 import 'models.dart';
 
@@ -66,6 +67,23 @@ Future<void> scheduleDailyReminder(int hour) async {
 
   await _notif.cancel(0);
 
+  final prefs = await SharedPreferences.getInstance();
+  final activeStart = prefs.getInt('active_hours_start') ?? 12;
+  final activeEnd = prefs.getInt('active_hours_end') ?? 3;
+  final quietStart = prefs.getInt('quiet_hours_start') ?? 4;
+  final quietEnd = prefs.getInt('quiet_hours_end') ?? 11;
+
+  bool inQuietHours(int h) {
+    if (quietStart <= quietEnd) {
+      return h >= quietStart && h < quietEnd;
+    }
+    return h >= quietStart || h < quietEnd;
+  }
+
+  if (inQuietHours(hour)) {
+    hour = activeStart;
+  }
+
   final now = DateTime.now();
   var next = DateTime(now.year, now.month, now.day, hour, 0);
   if (!next.isAfter(now)) next = next.add(const Duration(days: 1));
@@ -89,6 +107,89 @@ Future<void> scheduleDailyReminder(int hour) async {
     UILocalNotificationDateInterpretation.absoluteTime,
     matchDateTimeComponents: DateTimeComponents.time,
   );
+}
+
+Future<void> applyNotificationProfile() async {
+  final prefs = await SharedPreferences.getInstance();
+  final profile = prefs.getString('notification_profile') ?? 'lark';
+  if (profile == 'owl') {
+    await prefs.setInt('active_hours_start', 12);
+    await prefs.setInt('active_hours_end', 3);
+    await prefs.setInt('quiet_hours_start', 4);
+    await prefs.setInt('quiet_hours_end', 11);
+  } else if (profile == 'lark') {
+    await prefs.setInt('active_hours_start', 8);
+    await prefs.setInt('active_hours_end', 23);
+    await prefs.setInt('quiet_hours_start', 0);
+    await prefs.setInt('quiet_hours_end', 7);
+  }
+}
+
+Future<void> scheduleRandomPings() async {
+  final prefs = await SharedPreferences.getInstance();
+  final enabled = prefs.getBool('random_pings_enabled') ?? true;
+  if (!enabled) return;
+
+  final count = (prefs.getInt('random_pings_per_day') ?? 2).clamp(1, 5) as int;
+  final start = prefs.getInt('active_hours_start') ?? 12;
+  final end = prefs.getInt('active_hours_end') ?? 3;
+
+  final random = Random();
+  final texts = [
+    'Пора отметить прогресс',
+    'Таймер идёт',
+    'Загляни в Pulse',
+    'Как дела?',
+    'Отметка дня',
+  ];
+
+  for (var i = 100; i < 105; i++) {
+    await _notif.cancel(i);
+  }
+
+  final now = DateTime.now();
+  final startDate = start > end
+      ? DateTime(now.year, now.month, now.day + (now.hour < start ? 0 : 1), start)
+      : DateTime(now.year, now.month, now.day, start);
+  final endDate = start > end
+      ? startDate.add(Duration(hours: 24 - start + end))
+      : startDate.add(Duration(hours: end - start));
+
+  if (!endDate.isAfter(now)) return;
+  final effectiveStart = startDate.isAfter(now) ? startDate : now;
+  final windowMs = endDate.difference(effectiveStart).inMilliseconds;
+  if (windowMs <= 0) return;
+
+  final used = <int>{};
+  for (var i = 0; i < count; i++) {
+    final offset = random.nextInt(windowMs);
+    final ping = effectiveStart.add(Duration(milliseconds: offset));
+    var id = 100 + i;
+    var minute = ping.minute;
+    while (used.contains(minute)) {
+      minute = (minute + 1) % 60;
+    }
+    used.add(minute);
+
+    await _notif.zonedSchedule(
+      id,
+      'Pulse',
+      texts[random.nextInt(texts.length)],
+      tz.TZDateTime.from(ping, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'pulse_daily',
+          'Напоминания',
+          channelDescription: 'Вечерняя проверка заданий',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
 }
 
 Future<void> cancelNotifications() async {

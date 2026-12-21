@@ -19,6 +19,10 @@ class TaskItem {
   final String? hint;
   final String category;
   final int? createdAt;
+  final int? lastCheckAt;
+  final String? lastCheckPhoto;
+  final int? checkIntervalSec;
+  final int? missedChecks;
 
   TaskItem({
     this.id,
@@ -41,11 +45,23 @@ class TaskItem {
     this.hint,
     this.category = '',
     this.createdAt,
+    this.lastCheckAt,
+    this.lastCheckPhoto,
+    this.checkIntervalSec,
+    this.missedChecks,
   });
 
   bool get isDone => status == 'done';
+  bool get isFailed => status == 'stopped';
   bool get isActive =>
       status == 'active' || status == 'paused' || status == 'planned';
+  bool get needsCheck => isActive && (checkIntervalSec ?? 0) > 0;
+  bool get checkOverdue =>
+      status == 'active' &&
+      (checkIntervalSec ?? 0) > 0 &&
+      DateTime.now().millisecondsSinceEpoch -
+              (lastCheckAt ?? startedAt ?? DateTime.now().millisecondsSinceEpoch) >
+          (checkIntervalSec! * 1000);
   bool get isTimed =>
       durationSec != null && durationSec! > 0 && startedAt != null;
 
@@ -85,6 +101,10 @@ class TaskItem {
     'hint': hint,
     'category': category,
     'created_at': createdAt,
+    'last_check_at': lastCheckAt,
+    'last_check_photo': lastCheckPhoto,
+    'check_interval_sec': checkIntervalSec,
+    'missed_checks': missedChecks,
   };
 
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
@@ -108,6 +128,10 @@ class TaskItem {
     hint: m['hint'],
     category: m['category'] ?? '',
     createdAt: m['created_at'],
+    lastCheckAt: m['last_check_at'] ?? null,
+    lastCheckPhoto: m['last_check_photo'] ?? null,
+    checkIntervalSec: m['check_interval_sec'] ?? null,
+    missedChecks: m['missed_checks'] ?? null,
   );
 }
 

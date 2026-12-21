@@ -17,7 +17,7 @@ class DatabaseHelper {
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-    return await openDatabase(path, version: 8, onCreate: _createDB, onUpgrade: _onUpgrade);
+    return await openDatabase(path, version: 9, onCreate: _createDB, onUpgrade: _onUpgrade);
   }
 
   Future _createDB(Database db, int version) async {
@@ -40,7 +40,9 @@ class DatabaseHelper {
         paused_total_sec INTEGER DEFAULT 0, paused_at INTEGER,
         bpm INTEGER, finisher_text TEXT,
         kind TEXT DEFAULT 'normal', hint TEXT,
-        category TEXT DEFAULT '', created_at INTEGER
+        category TEXT DEFAULT '', created_at INTEGER,
+        last_check_at INTEGER, last_check_photo TEXT,
+        check_interval_sec INTEGER, missed_checks INTEGER
       )
     ''');
     await db.execute('''
@@ -116,6 +118,26 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )''');
     }
+    if (oldVersion < 9) {
+      final columns = await db.rawQuery('PRAGMA table_info(tasks)');
+      final existingColumns = columns
+          .map((column) => column['name']?.toString())
+          .whereType<String>()
+          .toSet();
+      const newColumns = {
+        'last_check_at': 'INTEGER',
+        'last_check_photo': 'TEXT',
+        'check_interval_sec': 'INTEGER',
+        'missed_checks': 'INTEGER',
+      };
+      for (final column in newColumns.entries) {
+        if (!existingColumns.contains(column.key)) {
+          await db.execute(
+            'ALTER TABLE tasks ADD COLUMN ${column.key} ${column.value}',
+          );
+        }
+      }
+    }
   }
 
   Future<List<InventoryItem>> getItems() async {
@@ -127,6 +149,12 @@ class DatabaseHelper {
   Future<int> addItem(InventoryItem item) async {
     final db = await database;
     return await db.insert('items', item.toMap());
+  }
+
+  Future<int> updateItem(int id, InventoryItem item) async {
+    final db = await database;
+    final data = item.toMap()..remove('id');
+    return await db.update('items', data, where: 'id = ?', whereArgs: [id]);
   }
 
   Future<int> deleteItem(int id) async {
@@ -251,6 +279,17 @@ class DatabaseHelper {
   Future<int> deleteShift(String date) async {
     final db = await database;
     return await db.delete('schedule', where: 'date = ?', whereArgs: [date]);
+  }
+
+  Future<int> deleteShiftsBatch(List<String> dates) async {
+    if (dates.isEmpty) return 0;
+    final db = await database;
+    final placeholders = List.filled(dates.length, '?').join(',');
+    return await db.delete(
+      'schedule',
+      where: 'date IN ($placeholders)',
+      whereArgs: dates,
+    );
   }
 
   Future<int> clearMonthShifts(String monthPrefix) async {

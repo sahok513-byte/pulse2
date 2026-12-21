@@ -16,6 +16,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   List<ScheduleShift> _shifts = [];
   DateTime _currentMonth = DateTime.now();
   bool _isLoading = true;
+  bool _selectionMode = false;
+  final Set<String> _selectedDates = {};
 
   @override
   void initState() {
@@ -93,6 +95,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (_selectionMode)
+                Checkbox(
+                  value: _selectedDates.contains(dateStr),
+                  onChanged: (value) {
+                    setState(() {
+                      if (value == true) {
+                        _selectedDates.add(dateStr);
+                      } else {
+                        _selectedDates.remove(dateStr);
+                      }
+                    });
+                  },
+                ),
               SwitchListTile(
                 title: const Text('Выходной'),
                 value: isDayOff,
@@ -125,6 +140,48 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ],
           ),
           actions: [
+            if (_selectionMode) ...[
+              TextButton(
+                onPressed: () {
+                  setState(() {
+                    for (int d = 1;
+                        d <= DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
+                        d++) {
+                      _selectedDates.add(
+                          DateFormat('yyyy-MM-dd').format(
+                              DateTime(_currentMonth.year, _currentMonth.month, d)));
+                    }
+                  });
+                },
+                child: const Text('Выбрать все'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete, color: Colors.redAccent),
+                tooltip: 'Удалить выбранные',
+                onPressed: _selectedDates.isEmpty
+                    ? null
+                    : () async {
+                        await DatabaseHelper.instance
+                            .deleteShiftsBatch(_selectedDates.toList());
+                        setState(() {
+                          _selectionMode = false;
+                          _selectedDates.clear();
+                        });
+                        await _loadSchedule();
+                        await _updateWidgetData();
+                      },
+              ),
+              IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Отмена',
+                onPressed: () {
+                  setState(() {
+                    _selectionMode = false;
+                    _selectedDates.clear();
+                  });
+                },
+              ),
+            ],
             TextButton(
               onPressed: () async {
                 await DatabaseHelper.instance.deleteShift(date);
@@ -312,7 +369,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     date.year == DateTime.now().year;
 
                 return GestureDetector(
-                  onTap: () => _showShiftDialog(dateStr),
+                  onLongPress: () {
+                    setState(() {
+                      _selectionMode = true;
+                      _selectedDates.add(dateStr);
+                    });
+                  },
+                  onTap: () {
+                    if (_selectionMode) {
+                      setState(() {
+                        if (_selectedDates.contains(dateStr)) {
+                          _selectedDates.remove(dateStr);
+                        } else {
+                          _selectedDates.add(dateStr);
+                        }
+                      });
+                    } else {
+                      _showShiftDialog(dateStr);
+                    }
+                  },
                   child: Container(
                     decoration: BoxDecoration(
                       color: shift.isDayOff

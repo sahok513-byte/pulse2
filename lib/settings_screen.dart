@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_icon_service.dart';
 import 'schedule_screen.dart';
 import 'stats_screen.dart';
+import 'services.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -24,6 +25,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _notifEnabled = true;
   int _notifHour = 21;
   int _sleepHours = 8;
+  String _notificationProfile = 'lark';
+  int _activeHoursStart = 12;
+  int _activeHoursEnd = 3;
+  int _quietHoursStart = 4;
+  int _quietHoursEnd = 11;
+  bool _randomPingsEnabled = true;
+  int _randomPingsPerDay = 2;
+  bool _hypnoEnabled = false;
+  String _hypnoCategory = 'general';
+  final TextEditingController _hypnoCustomController = TextEditingController();
+  int _checkIntervalHours = 24;
   Set<String> _disabled = {};
 
   static const List<Map<String, dynamic>> _categories = [
@@ -147,6 +159,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notifEnabled = prefs.getBool('notif_enabled') ?? true;
       _notifHour = prefs.getInt('notif_hour') ?? 21;
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
+      _notificationProfile =
+          prefs.getString('notification_profile') ?? 'lark';
+      _activeHoursStart = prefs.getInt('active_hours_start') ?? 12;
+      _activeHoursEnd = prefs.getInt('active_hours_end') ?? 3;
+      _quietHoursStart = prefs.getInt('quiet_hours_start') ?? 4;
+      _quietHoursEnd = prefs.getInt('quiet_hours_end') ?? 11;
+      _randomPingsEnabled =
+          prefs.getBool('random_pings_enabled') ?? true;
+      _randomPingsPerDay =
+          prefs.getInt('random_pings_per_day') ?? 2;
+      _hypnoEnabled = prefs.getBool('hypno_enabled') ?? false;
+      _hypnoCategory =
+          prefs.getString('hypno_category') ?? 'general';
+      _hypnoCustomController.text =
+          prefs.getString('hypno_custom') ?? '';
+      _checkIntervalHours =
+          prefs.getInt('check_interval_hours') ?? 24;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
       _isLoading = false;
     });
@@ -231,6 +260,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await AppIconService.setAlias(picked);
     } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _hypnoCustomController.dispose();
+    super.dispose();
   }
 
   @override
@@ -514,6 +549,173 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (v) {
               setState(() => _notifHour = v.round());
               _save('notif_hour', v.round());
+            },
+          ),
+          _sectionTitle('Профиль уведомлений'),
+          DropdownButton<String>(
+            value: _notificationProfile,
+            isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'lark', child: Text('Жаворонок')),
+              DropdownMenuItem(value: 'owl', child: Text('Сова')),
+              DropdownMenuItem(value: 'custom', child: Text('Свой')),
+            ],
+            onChanged: (value) async {
+              if (value == null) return;
+              setState(() => _notificationProfile = value);
+              await _save('notification_profile', value);
+              await applyNotificationProfile();
+              if (value == 'lark' || value == 'owl') {
+                final prefs = await SharedPreferences.getInstance();
+                setState(() {
+                  _activeHoursStart =
+                      prefs.getInt('active_hours_start') ?? _activeHoursStart;
+                  _activeHoursEnd =
+                      prefs.getInt('active_hours_end') ?? _activeHoursEnd;
+                  _quietHoursStart =
+                      prefs.getInt('quiet_hours_start') ?? _quietHoursStart;
+                  _quietHoursEnd =
+                      prefs.getInt('quiet_hours_end') ?? _quietHoursEnd;
+                });
+              }
+            },
+          ),
+          _sectionTitle('Активные часы'),
+          _sliderTile(
+            title: 'Начало',
+            valueLabel: '$_activeHoursStart:00',
+            icon: Icons.wb_sunny_outlined,
+            value: _activeHoursStart.toDouble(),
+            min: 0,
+            max: 23,
+            divisions: 23,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _activeHoursStart = value);
+              _save('active_hours_start', value);
+            },
+          ),
+          _sliderTile(
+            title: 'Конец',
+            valueLabel: '$_activeHoursEnd:00',
+            icon: Icons.nights_stay_outlined,
+            value: _activeHoursEnd.toDouble(),
+            min: 0,
+            max: 23,
+            divisions: 23,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _activeHoursEnd = value);
+              _save('active_hours_end', value);
+            },
+          ),
+          _sectionTitle('Тихие часы'),
+          _sliderTile(
+            title: 'Начало',
+            valueLabel: '$_quietHoursStart:00',
+            icon: Icons.bedtime_outlined,
+            value: _quietHoursStart.toDouble(),
+            min: 0,
+            max: 23,
+            divisions: 23,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _quietHoursStart = value);
+              _save('quiet_hours_start', value);
+            },
+          ),
+          _sliderTile(
+            title: 'Конец',
+            valueLabel: '$_quietHoursEnd:00',
+            icon: Icons.wb_twilight,
+            value: _quietHoursEnd.toDouble(),
+            min: 0,
+            max: 23,
+            divisions: 23,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _quietHoursEnd = value);
+              _save('quiet_hours_end', value);
+            },
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Случайные пинки'),
+            value: _randomPingsEnabled,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _randomPingsEnabled = v);
+              _save('random_pings_enabled', v);
+            },
+          ),
+          _sliderTile(
+            title: 'В день',
+            valueLabel: '$_randomPingsPerDay',
+            icon: Icons.campaign_outlined,
+            value: _randomPingsPerDay.toDouble(),
+            min: 1,
+            max: 5,
+            divisions: 4,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _randomPingsPerDay = value);
+              _save('random_pings_per_day', value);
+            },
+          ),
+          _sectionTitle('Гипно-слова'),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Показывать фразы'),
+            value: _hypnoEnabled,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _hypnoEnabled = v);
+              _save('hypno_enabled', v);
+            },
+          ),
+          DropdownButton<String>(
+            value: _hypnoCategory,
+            isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'general', child: Text('Общие')),
+              DropdownMenuItem(value: 'toy', child: Text('Toy')),
+              DropdownMenuItem(value: 'oral', child: Text('Орал')),
+              DropdownMenuItem(value: 'chastity', child: Text('Пояс верности')),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() => _hypnoCategory = value);
+              _save('hypno_category', value);
+            },
+          ),
+          TextField(
+            controller: _hypnoCustomController,
+            minLines: 3,
+            maxLines: 6,
+            decoration: const InputDecoration(
+              labelText: 'Свои фразы',
+              hintText: 'Каждая фраза с новой строки',
+            ),
+          ),
+          const SizedBox(height: 8),
+          ElevatedButton(
+            onPressed: () =>
+                _save('hypno_custom', _hypnoCustomController.text),
+            child: const Text('Сохранить'),
+          ),
+          _sectionTitle('Пояс'),
+          _sliderTile(
+            title: 'Интервал фото-проверки',
+            valueLabel: '$_checkIntervalHours ч',
+            icon: Icons.photo_camera_outlined,
+            value: _checkIntervalHours.toDouble(),
+            min: 6,
+            max: 48,
+            divisions: 42,
+            onChanged: (v) {
+              final value = v.round();
+              setState(() => _checkIntervalHours = value);
+              _save('check_interval_hours', value);
             },
           ),
         ],
