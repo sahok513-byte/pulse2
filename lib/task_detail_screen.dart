@@ -112,6 +112,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _pacerFlash = false;
   }
 
+  void _openPacer() {
+    final bpm = _task.effectiveBpm;
+    if (bpm == null) return;
+    if (!mounted) return;
+    final sec = _task.remaining.inSeconds;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PacerScreen(
+          bpm: bpm,
+          durationSec: sec > 0 ? sec : 60,
+          isTest: false,
+        ),
+      ),
+    );
+  }
+
   bool get _canComplete {
     final d = _task.durationSec;
     if (d == null || d == 0) return true;
@@ -188,9 +205,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         pausedTotalSec: 0,
         pausedAt: null,
         lastCheckAt: _task.isBeltOrBg ? startedAt : _task.lastCheckAt,
-        checkIntervalSec: _task.isBeltOrBg ? intervalSec : _task.checkIntervalSec,
-        checkDeadline: _task.isBeltOrBg ? startedAt + intervalSec * 1000 : _task.checkDeadline,
-        checkCondition: _task.isBeltOrBg ? 'Подтверди, что пояс на тебе' : _task.checkCondition,
+        checkIntervalSec:
+            _task.isBeltOrBg ? intervalSec : _task.checkIntervalSec,
+        checkDeadline: _task.isBeltOrBg
+            ? startedAt + intervalSec * 1000
+            : _task.checkDeadline,
+        checkCondition: _task.isBeltOrBg
+            ? 'Подтверди, что пояс на тебе'
+            : _task.checkCondition,
         checkRerollsLeft: _task.isBeltOrBg ? 3 : _task.checkRerollsLeft,
       );
       _elapsedSec = 0;
@@ -200,6 +222,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     });
     _startTimer();
     _startPacer();
+    if (mounted) _openPacer();
   }
 
   Future<void> _pauseTask() async {
@@ -224,6 +247,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         });
         _startTimer();
         _startPacer();
+        _openPacer();
       }
     } else {
       _timer?.cancel();
@@ -384,19 +408,15 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     ];
     final nextCond = conditions[_rng.nextInt(conditions.length)];
     final newLeft = left - 1;
-    final interval = _task.checkIntervalSec ?? 86400;
-    final deadline = DateTime.now().millisecondsSinceEpoch + interval * 1000;
     await DatabaseHelper.instance.updateTask(_task.id!, {
       'check_condition': nextCond,
       'check_rerolls_left': newLeft,
-      'check_deadline': deadline,
     });
     if (mounted) {
       setState(() {
         _task = _copyTask(
           checkCondition: nextCond,
           checkRerollsLeft: newLeft,
-          checkDeadline: deadline,
         );
       });
       showTopToast(
@@ -1000,7 +1020,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
         _tickCount++;
         _elapsedSec = ((_tickCount * intervalMs) / 1000).floor();
       });
-      _spawnWord();
+      if (_tickCount % 2 == 0) _spawnWord();
     });
   }
 
@@ -1008,7 +1028,11 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
     final prefs = await SharedPreferences.getInstance();
     final enabled = prefs.getBool('hypno_enabled') ?? false;
     final cat = prefs.getString('hypno_category') ?? 'general';
-    final custom = prefs.getString('hypno_custom') ?? '';
+    String custom = prefs.getString('hypno_custom') ?? '';
+    if (custom.isEmpty) {
+      final list = prefs.getStringList('hypno_custom');
+      if (list != null) custom = list.join('\n');
+    }
     if (!mounted) return;
     setState(() {
       _hypnoEnabled = enabled;
@@ -1029,13 +1053,14 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
 
   void _spawnWord() {
     if (!_hypnoEnabled) return;
+    if (_words.length >= 3) return;
     final list = _activeWordList();
     if (list.isEmpty) return;
     final text = list[_rng.nextInt(list.length)];
     final angle = _rng.nextDouble() * math.pi * 2;
     final controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
+      duration: const Duration(milliseconds: 4000),
     );
     final anim = CurvedAnimation(parent: controller, curve: Curves.easeOut);
     final word = _PacerWord(
