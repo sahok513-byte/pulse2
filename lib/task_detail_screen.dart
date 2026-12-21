@@ -176,6 +176,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       checkCondition: checkCondition ?? _task.checkCondition,
       checkDeadline: checkDeadline ?? _task.checkDeadline,
       checkRerollsLeft: checkRerollsLeft ?? _task.checkRerollsLeft,
+      comboKey: _task.comboKey,
+      comboMembers: _task.comboMembers,
+      slotCost: _task.slotCost,
     );
   }
 
@@ -220,6 +223,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       _pacerTicks = 0;
       _pacerFlash = false;
     });
+    if (_task.isBeltOrBg) {
+      await scheduleBeltCheckReminder(_task);
+    }
     _startTimer();
     _startPacer();
     if (mounted) _openPacer();
@@ -298,6 +304,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _timer?.cancel();
     _stopPacer();
     await _applyBeltOverduePenalty();
+    if (_task.isBeltOrBg && _task.id != null) {
+      await cancelBeltCheckReminder(_task.id!);
+    }
     final progress = _task.durationSec != null && _task.durationSec! > 0
         ? (_elapsedSec / _task.durationSec!).clamp(0.0, 1.0)
         : 0.0;
@@ -323,18 +332,40 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     _timer?.cancel();
     _stopPacer();
     await _applyBeltOverduePenalty();
+
+    final allTasks = await DatabaseHelper.instance.getTasks();
+    final bool beltActive = _task.isBeltOrBg ||
+        allTasks.any((t) =>
+            t.isBeltOrBg &&
+            (t.status == 'active' || t.status == 'paused') &&
+            t.id != _task.id);
+
+    int finalReward = _task.reward;
+    int bonus = 0;
+    if (beltActive) {
+      bonus = (finalReward * 0.25).round();
+      finalReward += bonus;
+    }
+
     await DatabaseHelper.instance.updateTaskStatus(_task.id!, 'done');
+    if (_task.isBeltOrBg && _task.id != null) {
+      await cancelBeltCheckReminder(_task.id!);
+    }
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: _task.id!,
-      delta: _task.reward,
+      delta: finalReward,
       reason: _task.kind == 'daily' ? 'daily' : 'done',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     await updateStreak();
+    await checkAchievements();
+
     if (mounted) {
       showTopToast(
         context,
-        'Задание выполнено! +${_task.reward} ⭐',
+        bonus > 0
+            ? 'Задание выполнено! +$finalReward ⭐ (+$bonus за пояс)'
+            : 'Задание выполнено! +$finalReward ⭐',
         icon: Icons.check_circle_outline,
       );
       Navigator.pop(context);
@@ -376,6 +407,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             missedChecks: 0,
           );
         });
+        await scheduleBeltCheckReminder(_task);
+        await DatabaseHelper.instance.unlockAchievement('belt_check');
+        await checkAchievements();
         showTopToast(
           context,
           'Отчёт принят',
@@ -477,6 +511,23 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   'Ежедневное занятие',
                   style: TextStyle(
                     color: Color(0xFFC77DFF),
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            if (_task.isCombo)
+              Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC77DFF).withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Комбо: ${_task.comboKey} · слотов: ${_task.slotCost}',
+                  style: const TextStyle(
+                    color: Color(0xFFE0C3FC),
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
