@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_widget/home_widget.dart';
+import 'challeng_engine.dart';
 import 'database.dart';
 import 'duration_format.dart';
 import 'models.dart';
@@ -303,7 +304,6 @@ class _TodayScreenState extends State<TodayScreen> {
         tasks = await DatabaseHelper.instance.getTasks();
       }
 
-      // Уведомления для активного пояса
       for (final t in tasks) {
         if (t.isBeltOrBg && t.id != null) {
           if (t.status == 'active' || t.status == 'paused') {
@@ -465,7 +465,6 @@ class _TodayScreenState extends State<TodayScreen> {
       return;
     }
 
-    // Дневной лимит применяем только к совершенно новой одиночной задаче
     if (result.combo == null &&
         result.extendTaskId == null &&
         result.newTask != null &&
@@ -584,7 +583,10 @@ class _TodayScreenState extends State<TodayScreen> {
 
     TaskItem? beltCheck;
     for (final t in _tasks) {
-      if (t.isBeltOrBg && t.status == 'active' && t.checkOverdue) {
+      if (t.isBeltOrBg &&
+          t.status == 'active' &&
+          (t.beltCheckDue ||
+              (t.checkCondition != null && t.checkCondition!.isNotEmpty))) {
         beltCheck = t;
         break;
       }
@@ -813,8 +815,8 @@ class _TodayScreenState extends State<TodayScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 Text(
-                                  beltCheck.checkCondition ??
-                                      'Подтверди, что пояс на тебе',
+                                  ChallengEngine.describe(
+                                      beltCheck.checkCondition),
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 14,
@@ -1098,8 +1100,9 @@ class _TodayScreenState extends State<TodayScreen> {
                     style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                   if (task.isBeltOrBg &&
-                      task.checkOverdue &&
-                      task.status == 'active')
+                      task.status == 'active' &&
+                      task.checkCondition != null &&
+                      task.checkCondition!.isNotEmpty)
                     const Padding(
                       padding: EdgeInsets.only(top: 3),
                       child: Text(
