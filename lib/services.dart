@@ -195,7 +195,6 @@ Future<void> cancelNotifications() async {
   await _notif.cancelAll();
 }
 
-/// Напоминание о фото-подтверждении ношения пояса (без текста задания).
 Future<void> scheduleBeltCheckReminder(TaskItem task) async {
   if (task.id == null) return;
   final id = 1000 + task.id!;
@@ -243,7 +242,6 @@ Future<void> cancelBeltCheckReminder(int taskId) async {
   await _notif.cancel(1000 + taskId);
 }
 
-/// Стрик: день засчитывается, если выполнено хотя бы одно задание.
 Future<void> updateStreak() async {
   final prefs = await SharedPreferences.getInstance();
   final now = DateTime.now();
@@ -298,7 +296,6 @@ Future<void> checkAchievements() async {
   if (streak >= 30) await db.unlockAchievement('daily_30');
   if (points >= 1000) await db.unlockAchievement('points_1000');
 
-  // Комбо-ачивки
   final doneCombos = done.where((t) => t.isCombo || t.kind == 'combo').toList();
   if (doneCombos.isNotEmpty) {
     await db.unlockAchievement('first_combo');
@@ -310,12 +307,10 @@ Future<void> checkAchievements() async {
     await db.unlockAchievement('combo_big');
   }
 
-  // Проверка пояса
   if (done.any((t) => t.isBeltOrBg && t.lastCheckAt != null)) {
     await db.unlockAchievement('belt_check');
   }
 
-  // Челлендж-отчёты
   final reports = prefs.getInt('challeng_reports_count') ?? 0;
   if (reports >= 1) await db.unlockAchievement('first_report');
   if (reports >= 10) await db.unlockAchievement('challenger_10');
