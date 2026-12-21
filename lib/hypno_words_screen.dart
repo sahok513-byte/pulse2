@@ -69,10 +69,14 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
+    String raw = prefs.getString('hypno_custom') ?? '';
+    if (raw.isEmpty) {
+      final list = prefs.getStringList('hypno_custom');
+      if (list != null) raw = list.join('\n');
+    }
     setState(() {
       _enabled = prefs.getBool('hypno_enabled') ?? false;
       _category = prefs.getString('hypno_category') ?? 'general';
-      final raw = prefs.getString('hypno_custom') ?? '';
       final custom = raw
           .split(RegExp(r'[\n|]+'))
           .map((e) => e.trim())
@@ -211,6 +215,12 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         title: const Text('Гипно-слова'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: _addWords,
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addWords,
@@ -224,8 +234,10 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Включить гипно-слова'),
-            subtitle: const Text('Показывать фразы во время ритма',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: const Text(
+              'Показывать фразы во время ритма',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             value: _enabled,
             activeColor: const Color(0xFF9D4EDD),
             onChanged: (v) async {
@@ -288,7 +300,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Нажми на слово, чтобы удалить. Серый плюс — добавить.',
+            'Нажми на слово или крестик, чтобы удалить. Плюс — добавить.',
             style: TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 12),
@@ -297,32 +309,37 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
             runSpacing: 8,
             children: List.generate(_words.length, (i) {
               final w = _words[i];
-              return InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => _deleteWord(i),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF5B2E7F),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF9D4EDD)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.check, size: 15, color: Colors.white),
-                      const SizedBox(width: 6),
-                      Text(
-                        w,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                        ),
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF5B2E7F),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFF9D4EDD)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.check, size: 15, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(
+                      w,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 4),
+                    GestureDetector(
+                      onTap: () => _deleteWord(i),
+                      child: const Icon(
+                        Icons.close,
+                        size: 14,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
               );
             }),
