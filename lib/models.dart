@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 class TaskItem {
   final int? id;
   final String title;
@@ -82,6 +84,67 @@ class TaskItem {
   bool get needsCheck => isActive && isBeltOrBg;
   bool get isCombo => comboKey != null && comboKey!.isNotEmpty;
 
+  /// Распарсенное условие челлендж-отчёта (JSON), если оно есть.
+  Map<String, dynamic>? get checkConditionData {
+    final raw = checkCondition;
+    if (raw == null || raw.isEmpty) return null;
+    if (!raw.trimLeft().startsWith('{')) return null;
+    try {
+      return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  bool get isChallengCondition => checkConditionData != null;
+
+  /// Человекочитаемый текст условия (JSON → строка, иначе старый текст).
+  String get checkConditionText {
+    final d = checkConditionData;
+    if (d == null) {
+      return (checkCondition != null && checkCondition!.isNotEmpty)
+          ? checkCondition!
+          : 'Подтверди, что пояс на тебе';
+    }
+    final parts = <String>[];
+    final insTitle = d['inscription_title'];
+    if (insTitle != null && insTitle.toString().isNotEmpty) {
+      final on = d['inscription_on_title'];
+      final suffix = (on != null && on.toString().isNotEmpty) ? ' $on' : '';
+      parts.add('Надпись «$insTitle»$suffix');
+    }
+    final placeTitle = d['place_title'];
+    if (placeTitle != null && placeTitle.toString().isNotEmpty) {
+      parts.add(placeTitle.toString());
+    }
+    final actionTitle = d['action_title'];
+    if (actionTitle != null && actionTitle.toString().isNotEmpty) {
+      parts.add(actionTitle.toString());
+    }
+    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
+  }
+
+  /// Наступило ли время плановой проверки (условие ещё не выдано).
+  bool get beltCheckDue {
+    if (!isBeltOrBg || status != 'active') return false;
+    if (checkCondition != null && checkCondition!.isNotEmpty) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final interval = checkIntervalSec;
+    if (interval == null || interval <= 0) return false;
+    final base = lastCheckAt ?? startedAt;
+    if (base == null) return false;
+    return now > base + interval * 1000;
+  }
+
+  /// Условие уже выдано, и его дедлайн прошёл — наказание.
+  bool get checkOverdue {
+    if (!isBeltOrBg || status != 'active') return false;
+    if (checkCondition == null || checkCondition!.isEmpty) return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (checkDeadline == null) return false;
+    return now > checkDeadline!;
+  }
+
   int? get effectiveBpm {
     if (isBeltOrBg) return null;
     if (kind == 'combo' && bpm != null && bpm! > 0) {
@@ -106,17 +169,6 @@ class TaskItem {
     final total = Duration(seconds: durationSec!);
     final left = total - elapsed;
     return left.isNegative ? Duration.zero : left;
-  }
-
-  bool get checkOverdue {
-    if (!isBeltOrBg || status != 'active') return false;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (checkDeadline != null) return now > checkDeadline!;
-    final interval = checkIntervalSec;
-    if (interval == null || interval <= 0) return false;
-    final base = lastCheckAt ?? startedAt;
-    if (base == null) return false;
-    return now > base + interval * 1000;
   }
 
   Map<String, dynamic> toMap() => {
