@@ -26,6 +26,9 @@ class TaskItem {
   final String? checkCondition;
   final int? checkDeadline;
   final int? checkRerollsLeft;
+  final String? comboKey;
+  final String? comboMembers;
+  final int slotCost;
 
   TaskItem({
     this.id,
@@ -55,6 +58,9 @@ class TaskItem {
     this.checkCondition,
     this.checkDeadline,
     this.checkRerollsLeft = 3,
+    this.comboKey,
+    this.comboMembers,
+    this.slotCost = 1,
   });
 
   static const Set<String> _rhythmic = {
@@ -74,9 +80,13 @@ class TaskItem {
       durationSec != null && durationSec! > 0 && startedAt != null;
   bool get isBeltOrBg => category == 'chastity' || slot == 'background';
   bool get needsCheck => isActive && isBeltOrBg;
+  bool get isCombo => comboKey != null && comboKey!.isNotEmpty;
 
   int? get effectiveBpm {
     if (isBeltOrBg) return null;
+    if (kind == 'combo' && bpm != null && bpm! > 0) {
+      return bpm! > 120 ? 120 : bpm!;
+    }
     if (!_rhythmic.contains(category)) return null;
     if (bpm == null || bpm! <= 0) return null;
     final scaled = (bpm! * 1.5).round();
@@ -124,7 +134,7 @@ class TaskItem {
         'started_at': startedAt,
         'paused_total_sec': pausedTotalSec,
         'paused_at': pausedAt,
-        'bpm': effectiveBpm,
+        'bpm': bpm,
         'finisher_text': finisherText,
         'kind': kind,
         'hint': hint,
@@ -137,6 +147,9 @@ class TaskItem {
         'check_condition': checkCondition,
         'check_deadline': checkDeadline,
         'check_rerolls_left': checkRerollsLeft,
+        'combo_key': comboKey,
+        'combo_members': comboMembers,
+        'slot_cost': slotCost,
       };
 
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
@@ -167,6 +180,9 @@ class TaskItem {
         checkCondition: m['check_condition'],
         checkDeadline: m['check_deadline'],
         checkRerollsLeft: m['check_rerolls_left'] ?? 3,
+        comboKey: m['combo_key'],
+        comboMembers: m['combo_members'],
+        slotCost: m['slot_cost'] ?? 1,
       );
 }
 
