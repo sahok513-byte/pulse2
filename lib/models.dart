@@ -84,7 +84,6 @@ class TaskItem {
   bool get needsCheck => isActive && isBeltOrBg;
   bool get isCombo => comboKey != null && comboKey!.isNotEmpty;
 
-  /// Распарсенное условие челлендж-отчёта (JSON), если оно есть.
   Map<String, dynamic>? get checkConditionData {
     final raw = checkCondition;
     if (raw == null || raw.isEmpty) return null;
@@ -98,7 +97,6 @@ class TaskItem {
 
   bool get isChallengCondition => checkConditionData != null;
 
-  /// Человекочитаемый текст условия (JSON → строка, иначе старый текст).
   String get checkConditionText {
     final d = checkConditionData;
     if (d == null) {
@@ -107,15 +105,23 @@ class TaskItem {
           : 'Подтверди, что пояс на тебе';
     }
     final parts = <String>[];
+    final placeTitle = d['place_title'];
+    if (placeTitle != null && placeTitle.toString().isNotEmpty) {
+      parts.add(placeTitle.toString());
+    }
+    final items = d['items'];
+    if (items is List && items.isNotEmpty) {
+      final names = items
+          .map((e) => (e is Map ? e['name']?.toString() ?? '' : ''))
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (names.isNotEmpty) parts.add(names.join(', '));
+    }
     final insTitle = d['inscription_title'];
     if (insTitle != null && insTitle.toString().isNotEmpty) {
       final on = d['inscription_on_title'];
       final suffix = (on != null && on.toString().isNotEmpty) ? ' $on' : '';
       parts.add('Надпись «$insTitle»$suffix');
-    }
-    final placeTitle = d['place_title'];
-    if (placeTitle != null && placeTitle.toString().isNotEmpty) {
-      parts.add(placeTitle.toString());
     }
     final actionTitle = d['action_title'];
     if (actionTitle != null && actionTitle.toString().isNotEmpty) {
@@ -124,7 +130,6 @@ class TaskItem {
     return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
   }
 
-  /// Наступило ли время плановой проверки (условие ещё не выдано).
   bool get beltCheckDue {
     if (!isBeltOrBg || status != 'active') return false;
     if (checkCondition != null && checkCondition!.isNotEmpty) return false;
@@ -136,7 +141,6 @@ class TaskItem {
     return now > base + interval * 1000;
   }
 
-  /// Условие уже выдано, и его дедлайн прошёл — наказание.
   bool get checkOverdue {
     if (!isBeltOrBg || status != 'active') return false;
     if (checkCondition == null || checkCondition!.isEmpty) return false;
