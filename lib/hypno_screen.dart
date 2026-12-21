@@ -32,6 +32,8 @@ class _HypnoScreenState extends State<HypnoScreen>
   int _tickCount = 0;
   bool _completing = false;
 
+  late AnimationController _loopController;
+
   bool _wordsEnabled = false;
   String _wordsCategory = 'general';
   String _wordsCustom = '';
@@ -86,6 +88,10 @@ class _HypnoScreenState extends State<HypnoScreen>
   void initState() {
     super.initState();
     _task = widget.task;
+    _loopController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 7),
+    )..repeat();
     _loadWords();
     _reload();
   }
@@ -160,6 +166,7 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (_task.status == 'active') {
       _startTicker();
       _applyOrientation();
+      _enterImmersive();
       if (_elapsedSec >= _totalSec && !_completing) {
         Future.microtask(() => _complete());
       }
@@ -248,6 +255,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       }
       await _reload();
       await _applyOrientation();
+      await _enterImmersive();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -281,6 +289,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       ));
       await updateStreak();
       await checkAchievements();
+      await _exitImmersive();
       if (mounted) {
         showTopToast(
           context,
@@ -315,6 +324,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       reason: 'hypno_stop',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
+    await _exitImmersive();
     if (mounted) {
       showTopToast(
         context,
@@ -332,7 +342,8 @@ class _HypnoScreenState extends State<HypnoScreen>
       final started = _task.startedAt;
       if (started == null) return;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
-      final e = ((nowMs - started) / 1000).round() - (_task.pausedTotalSec ?? 0);
+      final e =
+          ((nowMs - started) / 1000).round() - (_task.pausedTotalSec ?? 0);
       final clamped = e < 0 ? 0 : e;
       setState(() {
         _elapsedSec = clamped;
@@ -348,16 +359,16 @@ class _HypnoScreenState extends State<HypnoScreen>
 
   void _spawnWord() {
     if (!_wordsEnabled) return;
-    if (_words.length >= 3) return;
+    if (_words.length >= 4) return;
     final list = _activeWordList();
     if (list.isEmpty) return;
     final text = list[_rng.nextInt(list.length)];
     final angle = _rng.nextDouble() * math.pi * 2;
     final controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 4500),
+      duration: const Duration(milliseconds: 6000),
     );
-    final anim = CurvedAnimation(parent: controller, curve: Curves.easeOut);
+    final anim = CurvedAnimation(parent: controller, curve: Curves.easeInOut);
     final w = _HypnoWord(
       text: text,
       angle: angle,
@@ -373,6 +384,14 @@ class _HypnoScreenState extends State<HypnoScreen>
       setState(() => _words.remove(w));
       controller.dispose();
     });
+  }
+
+  Future<void> _enterImmersive() async {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
+
+  Future<void> _exitImmersive() async {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   }
 
   Future<void> _applyOrientation() async {
@@ -398,12 +417,14 @@ class _HypnoScreenState extends State<HypnoScreen>
   @override
   void dispose() {
     _ticker?.cancel();
+    _loopController.dispose();
     for (final w in List<_HypnoWord>.from(_words)) {
       try {
         w.controller.dispose();
       } catch (_) {}
     }
     _words.clear();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
     ]);
@@ -650,24 +671,13 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (_vr) {
       return Scaffold(
         backgroundColor: Colors.black,
-        body: Stack(
+        body: Row(
           children: [
-            Row(
-              children: [
-                Expanded(child: _buildStage(compact: true)),
-                Expanded(child: _buildStage(compact: true)),
-              ],
+            Expanded(
+              child: _buildStage(compact: true, onExit: _toggleMode),
             ),
-            Positioned(
-              top: 12,
-              right: 12,
-              child: Opacity(
-                opacity: 0.45,
-                child: IconButton(
-                  icon: const Icon(Icons.smartphone, color: Colors.white),
-                  onPressed: _toggleMode,
-                ),
-              ),
+            Expanded(
+              child: _buildStage(compact: true, onExit: _toggleMode),
             ),
           ],
         ),
@@ -769,46 +779,26 @@ class _HypnoScreenState extends State<HypnoScreen>
     );
   }
 
-  Widget _buildStage({required bool compact}) {
+  Widget _buildStage({required bool compact, VoidCallback? onExit}) {
     final remaining = (_totalSec - _elapsedSec).clamp(0, _totalSec);
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxDist =
-            math.max(constraints.maxWidth, constraints.maxHeight) * 0.55;
-        final baseSize = compact ? 80.0 : 120.0;
+            math.max(constraints.maxWidth, constraints.maxHeight) * 0.42;
+        final fontSize = compact ? 15.0 : 20.0;
         return Stack(
           children: [
             Positioned.fill(
-              child: Container(
-                decoration: const BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.9,
-                    colors: [
-                      Color(0xFF2A0F3A),
-                      Color(0xFF000000),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            Center(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 900),
-                width: _isPulse ? baseSize * 1.5 : baseSize,
-                height: _isPulse ? baseSize * 1.5 : baseSize,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF7B2CBF),
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF9D4EDD).withValues(
-                          alpha: _isPulse ? 0.85 : 0.25),
-                      blurRadius: _isPulse ? 60 : 18,
-                      spreadRadius: _isPulse ? 14 : 2,
+              child: AnimatedBuilder(
+                animation: _loopController,
+                builder: (context, child) {
+                  return CustomPaint(
+                    painter: _HypnoPainter(
+                      progress: _loopController.value,
+                      pulse: _isPulse,
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
             ),
             Positioned.fill(
@@ -819,30 +809,36 @@ class _HypnoScreenState extends State<HypnoScreen>
                       animation: w.animation,
                       builder: (context, child) {
                         final t = w.animation.value;
-                        final dist = maxDist * t;
-                        final dx = math.cos(w.angle) * dist;
-                        final dy = math.sin(w.angle) * dist;
-                        final opacity =
-                            t < 0.15 ? t / 0.15 : (1.0 - (t - 0.15) / 0.85);
+                        final radius = maxDist * (1.0 - t);
+                        final angle = w.angle + t * math.pi * 0.8;
+                        final dx = math.cos(angle) * radius;
+                        final dy = math.sin(angle) * radius;
+                        final opacity = t < 0.2
+                            ? t / 0.2
+                            : (t > 0.8 ? (1.0 - t) / 0.2 : 1.0);
+                        final scale = 1.0 - 0.35 * t;
                         return Align(
                           alignment: Alignment.center,
                           child: Transform.translate(
                             offset: Offset(dx, dy),
-                            child: Opacity(
-                              opacity: opacity.clamp(0.0, 1.0),
-                              child: Text(
-                                w.text,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: const Color(0xFFE0C3FC),
-                                  fontSize: compact ? 16 : 20,
-                                  fontWeight: FontWeight.w600,
-                                  shadows: const [
-                                    Shadow(
-                                      color: Color(0xFF9D4EDD),
-                                      blurRadius: 18,
-                                    ),
-                                  ],
+                            child: Transform.scale(
+                              scale: scale,
+                              child: Opacity(
+                                opacity: opacity.clamp(0.0, 1.0),
+                                child: Text(
+                                  w.text,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: const Color(0xFFE0C3FC),
+                                    fontSize: fontSize,
+                                    fontWeight: FontWeight.w600,
+                                    shadows: const [
+                                      Shadow(
+                                        color: Color(0xFF9D4EDD),
+                                        blurRadius: 20,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -856,7 +852,7 @@ class _HypnoScreenState extends State<HypnoScreen>
               ),
             ),
             Positioned(
-              top: compact ? 20 : 28,
+              top: compact ? 16 : 28,
               left: compact ? 16 : 24,
               child: Text(
                 _fmtCountdown(remaining),
@@ -867,15 +863,15 @@ class _HypnoScreenState extends State<HypnoScreen>
                 ),
               ),
             ),
-            if (compact)
-              const Positioned(
-                bottom: 14,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Text(
-                    'VR · стерео',
-                    style: TextStyle(fontSize: 10, color: Colors.white38),
+            if (compact && onExit != null)
+              Positioned(
+                top: 10,
+                right: 10,
+                child: Opacity(
+                  opacity: 0.28,
+                  child: IconButton(
+                    icon: const Icon(Icons.smartphone, color: Colors.white),
+                    onPressed: onExit,
                   ),
                 ),
               ),
@@ -898,4 +894,77 @@ class _HypnoWord {
     required this.controller,
     required this.animation,
   });
+}
+
+class _HypnoPainter extends CustomPainter {
+  final double progress;
+  final bool pulse;
+
+  _HypnoPainter({required this.progress, required this.pulse});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final maxR =
+        math.sqrt(size.width * size.width + size.height * size.height) / 2;
+
+    final bgPaint = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0xFF2A0F3A), Color(0xFF000000)],
+      ).createShader(Rect.fromCircle(center: center, radius: maxR));
+    canvas.drawRect(Offset.zero & size, bgPaint);
+
+    for (int i = 0; i < 5; i++) {
+      final phase = (progress + i / 5.0) % 1.0;
+      final radius = maxR * phase;
+      final opacity = (1.0 - phase) * 0.45;
+      final ringPaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 + 6 * (1 - phase)
+        ..color = const Color(0xFF9D4EDD).withValues(alpha: opacity);
+      canvas.drawCircle(center, radius, ringPaint);
+    }
+
+    const arms = 3;
+    final spiralPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = pulse ? 6 : 4
+      ..color =
+          const Color(0xFFC77DFF).withValues(alpha: pulse ? 0.65 : 0.4);
+
+    final rotation = progress * 2 * math.pi;
+    for (int a = 0; a < arms; a++) {
+      final startAngle = rotation + a * (2 * math.pi / arms);
+      final path = Path();
+      const turns = 2.5;
+      const steps = 140;
+      for (int s = 0; s <= steps; s++) {
+        final t = s / steps;
+        final theta = startAngle + t * turns * 2 * math.pi;
+        final r = maxR * 0.85 * t;
+        final x = center.dx + r * math.cos(theta);
+        final y = center.dy + r * math.sin(theta);
+        if (s == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(path, spiralPaint);
+    }
+
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          const Color(0xFF9D4EDD).withValues(alpha: pulse ? 0.85 : 0.35),
+          Colors.transparent,
+        ],
+      ).createShader(Rect.fromCircle(center: center, radius: maxR * 0.28));
+    canvas.drawCircle(center, maxR * 0.28, glowPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HypnoPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.pulse != pulse;
 }
