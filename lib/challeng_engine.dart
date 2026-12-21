@@ -1,397 +1,447 @@
 import 'dart:convert';
+import 'dart:math';
+import 'models.dart';
 
-class TaskItem {
-  final int? id;
-  final String title;
-  final String subtitle;
-  final String zone;
-  final String slot;
-  final String status;
-  final int reward;
-  final int penalty;
-  final int intensity;
-  final int? itemId;
-  final int? durationSec;
-  final int? startedAt;
-  final int? pausedTotalSec;
-  final int? pausedAt;
-  final int? bpm;
-  final String? finisherText;
-  final String kind;
-  final String? hint;
-  final String category;
-  final int? createdAt;
-  final int? lastCheckAt;
-  final String? lastCheckPhoto;
-  final int? checkIntervalSec;
-  final int? missedChecks;
-  final String? checkCondition;
-  final int? checkDeadline;
-  final int? checkRerollsLeft;
-  final String? comboKey;
-  final String? comboMembers;
-  final int slotCost;
-
-  TaskItem({
-    this.id,
-    required this.title,
-    required this.subtitle,
-    required this.zone,
-    this.slot = 'habit',
-    required this.status,
-    required this.reward,
-    required this.penalty,
-    this.intensity = 1,
-    this.itemId,
-    this.durationSec,
-    this.startedAt,
-    this.pausedTotalSec = 0,
-    this.pausedAt,
-    this.bpm,
-    this.finisherText,
-    this.kind = 'normal',
-    this.hint,
-    this.category = '',
-    this.createdAt,
-    this.lastCheckAt,
-    this.lastCheckPhoto,
-    this.checkIntervalSec,
-    this.missedChecks = 0,
-    this.checkCondition,
-    this.checkDeadline,
-    this.checkRerollsLeft = 3,
-    this.comboKey,
-    this.comboMembers,
-    this.slotCost = 1,
-  });
-
-  static const Set<String> _rhythmic = {
-    'dildo_anal',
-    'dildo_oral',
-    'vibrator',
-    'vibrating_plug',
-    'prostate_massager',
-    'masturbator',
-  };
-
-  bool get isDone => status == 'done';
-  bool get isFailed => status == 'stopped';
-  bool get isActive =>
-      status == 'active' || status == 'paused' || status == 'planned';
-  bool get isTimed =>
-      durationSec != null && durationSec! > 0 && startedAt != null;
-  bool get isBeltOrBg => category == 'chastity' || slot == 'background';
-  bool get needsCheck => isActive && isBeltOrBg;
-  bool get isCombo => comboKey != null && comboKey!.isNotEmpty;
-
-  Map<String, dynamic>? get checkConditionData {
-    final raw = checkCondition;
-    if (raw == null || raw.isEmpty) return null;
-    if (!raw.trimLeft().startsWith('{')) return null;
-    try {
-      return jsonDecode(raw) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  bool get isChallengCondition => checkConditionData != null;
-
-  String get checkConditionText {
-    final d = checkConditionData;
-    if (d == null) {
-      return (checkCondition != null && checkCondition!.isNotEmpty)
-          ? checkCondition!
-          : 'Подтверди, что пояс на тебе';
-    }
-    final parts = <String>[];
-    final placeTitle = d['place_title'];
-    if (placeTitle != null && placeTitle.toString().isNotEmpty) {
-      parts.add(placeTitle.toString());
-    }
-    final items = d['items'];
-    if (items is List && items.isNotEmpty) {
-      final names = items
-          .map((e) => (e is Map ? e['name']?.toString() ?? '' : ''))
-          .where((e) => e.isNotEmpty)
-          .toList();
-      if (names.isNotEmpty) parts.add(names.join(', '));
-    }
-    final insTitle = d['inscription_title'];
-    if (insTitle != null && insTitle.toString().isNotEmpty) {
-      final on = d['inscription_on_title'];
-      final suffix = (on != null && on.toString().isNotEmpty) ? ' $on' : '';
-      parts.add('Надпись «$insTitle»$suffix');
-    }
-    final actionTitle = d['action_title'];
-    if (actionTitle != null && actionTitle.toString().isNotEmpty) {
-      parts.add(actionTitle.toString());
-    }
-    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
-  }
-
-  bool get beltCheckDue {
-    if (!isBeltOrBg || status != 'active') return false;
-    if (checkCondition != null && checkCondition!.isNotEmpty) return false;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final interval = checkIntervalSec;
-    if (interval == null || interval <= 0) return false;
-    final base = lastCheckAt ?? startedAt;
-    if (base == null) return false;
-    return now > base + interval * 1000;
-  }
-
-  bool get checkOverdue {
-    if (!isBeltOrBg || status != 'active') return false;
-    if (checkCondition == null || checkCondition!.isEmpty) return false;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (checkDeadline == null) return false;
-    return now > checkDeadline!;
-  }
-
-  int? get effectiveBpm {
-    if (isBeltOrBg) return null;
-    if (kind == 'combo' && bpm != null && bpm! > 0) {
-      return bpm! > 120 ? 120 : bpm!;
-    }
-    if (!_rhythmic.contains(category)) return null;
-    if (bpm == null || bpm! <= 0) return null;
-    final scaled = (bpm! * 1.5).round();
-    return scaled > 120 ? 120 : scaled;
-  }
-
-  Duration get elapsed {
-    if (!isTimed) return Duration.zero;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final endCalc = (status == 'paused' && pausedAt != null) ? pausedAt! : now;
-    final ms = (endCalc - startedAt!) - ((pausedTotalSec ?? 0) * 1000);
-    return Duration(milliseconds: ms < 0 ? 0 : ms);
-  }
-
-  Duration get remaining {
-    if (!isTimed) return Duration.zero;
-    final total = Duration(seconds: durationSec!);
-    final left = total - elapsed;
-    return left.isNegative ? Duration.zero : left;
-  }
-
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'title': title,
-        'subtitle': subtitle,
-        'zone': zone,
-        'slot': slot,
-        'status': status,
-        'reward': reward,
-        'penalty': penalty,
-        'intensity': intensity,
-        'item_id': itemId,
-        'duration_sec': durationSec,
-        'started_at': startedAt,
-        'paused_total_sec': pausedTotalSec,
-        'paused_at': pausedAt,
-        'bpm': bpm,
-        'finisher_text': finisherText,
-        'kind': kind,
-        'hint': hint,
-        'category': category,
-        'created_at': createdAt,
-        'last_check_at': lastCheckAt,
-        'last_check_photo': lastCheckPhoto,
-        'check_interval_sec': checkIntervalSec,
-        'missed_checks': missedChecks,
-        'check_condition': checkCondition,
-        'check_deadline': checkDeadline,
-        'check_rerolls_left': checkRerollsLeft,
-        'combo_key': comboKey,
-        'combo_members': comboMembers,
-        'slot_cost': slotCost,
-      };
-
-  factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
-        id: m['id'],
-        title: m['title'],
-        subtitle: m['subtitle'],
-        zone: m['zone'],
-        slot: m['slot'] ?? 'habit',
-        status: m['status'],
-        reward: m['reward'],
-        penalty: m['penalty'],
-        intensity: m['intensity'] ?? 1,
-        itemId: m['item_id'],
-        durationSec: m['duration_sec'],
-        startedAt: m['started_at'],
-        pausedTotalSec: m['paused_total_sec'] ?? 0,
-        pausedAt: m['paused_at'],
-        bpm: m['bpm'],
-        finisherText: m['finisher_text'],
-        kind: m['kind'] ?? 'normal',
-        hint: m['hint'],
-        category: m['category'] ?? '',
-        createdAt: m['created_at'],
-        lastCheckAt: m['last_check_at'],
-        lastCheckPhoto: m['last_check_photo'],
-        checkIntervalSec: m['check_interval_sec'],
-        missedChecks: m['missed_checks'] ?? 0,
-        checkCondition: m['check_condition'],
-        checkDeadline: m['check_deadline'],
-        checkRerollsLeft: m['check_rerolls_left'] ?? 3,
-        comboKey: m['combo_key'],
-        comboMembers: m['combo_members'],
-        slotCost: m['slot_cost'] ?? 1,
-      );
-}
-
-class InventoryItem {
+class ChallengItem {
   final int? id;
   final String name;
-  final String category;
   final String subtype;
   final String zone;
-  final String slot;
-  final bool is18Plus;
-  final String? photoPath;
-  final Map<String, dynamic> attrs;
 
-  InventoryItem({
+  const ChallengItem({
     this.id,
     required this.name,
-    required this.category,
-    this.subtype = 'other',
+    required this.subtype,
     required this.zone,
-    this.slot = 'worn',
-    this.is18Plus = false,
-    this.photoPath,
-    this.attrs = const {},
   });
 
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
-        'category': category,
         'subtype': subtype,
         'zone': zone,
-        'slot': slot,
-        'is_18plus': is18Plus ? 1 : 0,
-        'photo_path': photoPath,
-        'attrs_json': _encodeAttrs(),
       };
 
-  String _encodeAttrs() {
-    try {
-      return attrs.entries.map((e) => '${e.key}:${e.value}').join(',');
-    } catch (_) {
-      return '';
+  factory ChallengItem.fromMap(Map<String, dynamic> m) => ChallengItem(
+        id: m['id'] as int?,
+        name: (m['name'] ?? '').toString(),
+        subtype: (m['subtype'] ?? '').toString(),
+        zone: (m['zone'] ?? '').toString(),
+      );
+}
+
+class ChallengCondition {
+  final String placeKey;
+  final String placeTitle;
+  final bool extreme;
+  final String? inscriptionKey;
+  final String? inscriptionTitle;
+  final String? inscriptionOnKey;
+  final String? inscriptionOnTitle;
+  final String? actionKey;
+  final String? actionTitle;
+  final List<ChallengItem> items;
+
+  const ChallengCondition({
+    required this.placeKey,
+    required this.placeTitle,
+    this.extreme = false,
+    this.inscriptionKey,
+    this.inscriptionTitle,
+    this.inscriptionOnKey,
+    this.inscriptionOnTitle,
+    this.actionKey,
+    this.actionTitle,
+    this.items = const [],
+  });
+
+  Map<String, dynamic> toMap() => {
+        'place': placeKey,
+        'place_title': placeTitle,
+        'extreme': extreme,
+        if (inscriptionKey != null) 'inscription': inscriptionKey,
+        if (inscriptionTitle != null) 'inscription_title': inscriptionTitle,
+        if (inscriptionOnKey != null) 'inscription_on': inscriptionOnKey,
+        if (inscriptionOnTitle != null)
+          'inscription_on_title': inscriptionOnTitle,
+        if (actionKey != null) 'action': actionKey,
+        if (actionTitle != null) 'action_title': actionTitle,
+        if (items.isNotEmpty)
+          'items': items.map((e) => e.toMap()).toList(),
+      };
+
+  String toJson() => jsonEncode(toMap());
+
+  String toText() {
+    final parts = <String>[];
+    if (placeTitle.isNotEmpty) parts.add(placeTitle);
+    if (items.isNotEmpty) {
+      final phrases = items.map((i) {
+        final p = ChallengEngine.itemPhrase(i.subtype);
+        return p ?? '+ ${i.name}';
+      }).toList();
+      if (phrases.isNotEmpty) parts.add(phrases.join(', '));
     }
+    if (inscriptionTitle != null && inscriptionTitle!.isNotEmpty) {
+      final on = inscriptionOnTitle != null ? ' $inscriptionOnTitle' : '';
+      parts.add('Надпись «$inscriptionTitle»$on');
+    }
+    if (actionTitle != null && actionTitle!.isNotEmpty) {
+      parts.add(actionTitle!);
+    }
+    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
   }
 
-  factory InventoryItem.fromMap(Map<String, dynamic> m) {
-    Map<String, dynamic> a = {};
-    final raw = m['attrs_json'] as String? ?? '';
-    if (raw.isNotEmpty) {
-      for (final p in raw.split(',')) {
-        final kv = p.split(':');
-        if (kv.length == 2) a[kv[0]] = kv[1];
+  factory ChallengCondition.fromMap(Map<String, dynamic> m) =>
+      ChallengCondition(
+        placeKey: (m['place'] ?? 'home').toString(),
+        placeTitle: (m['place_title'] ?? 'Дома').toString(),
+        extreme: m['extreme'] == true,
+        inscriptionKey: m['inscription']?.toString(),
+        inscriptionTitle: m['inscription_title']?.toString(),
+        inscriptionOnKey: m['inscription_on']?.toString(),
+        inscriptionOnTitle: m['inscription_on_title']?.toString(),
+        actionKey: m['action']?.toString(),
+        actionTitle: m['action_title']?.toString(),
+        items: (m['items'] as List?)
+                ?.map((e) =>
+                    ChallengItem.fromMap(Map<String, dynamic>.from(e as Map)))
+                .toList() ??
+            const [],
+      );
+}
+
+class ChallengEngine {
+  static const int reportWindowMinutes = 60;
+  static const int rerollPenaltyMinutes = 10;
+  static const int maxRerolls = 3;
+
+  static const Map<String, String> basePlaces = {
+    'home': 'Дома',
+    'window': 'У окна',
+    'bathroom': 'В ванной',
+    'balcony': 'На балконе',
+    'mirror': 'Перед зеркалом',
+    'bed': 'На кровати',
+    'kitchen': 'На кухне',
+    'hallway': 'В прихожей',
+    'closet': 'В шкафу',
+    'under_blanket': 'Под одеялом',
+    'shower': 'В душе',
+    'floor': 'На полу',
+  };
+
+  static const Map<String, String> extremePlaces = {
+    'street': 'На улице',
+    'car': 'В машине',
+    'forest': 'В лесу',
+    'park': 'В парке',
+    'fitting_room': 'В примерочной',
+    'staircase': 'На лестнице',
+    'elevator': 'В лифте',
+    'parking': 'На парковке',
+    'rooftop': 'На крыше',
+    'beach': 'На пляже',
+    'public_toilet': 'В общественном туалете',
+    'transport': 'В транспорте',
+    'country': 'За городом',
+    'garden': 'В саду',
+    'garage': 'В гараже',
+    'basement': 'В подвале',
+    'attic': 'На чердаке',
+  };
+
+  static const Map<String, String> inscriptions = {
+    'slut': 'ШЛЮХА',
+    'sissy': 'СИССИ',
+    'property': 'СОБСТВЕННОСТЬ',
+    'slave': 'РАБ',
+    'toy': 'ИГРУШКА',
+    'pussy': 'КИСКА',
+    'whore': 'ШЛЮШКА',
+    'bitch': 'СУКА',
+    'girl': 'ДЕВОЧКА',
+    'maid': 'ГОРНИЧНАЯ',
+    'nurse': 'МЕДСЕСТРА',
+    'bunny': 'ЗАЙКА',
+    'catgirl': 'КОШКОДЕВОЧКА',
+    'bride': 'НЕВЕСТА',
+    'slutty': 'РАЗВРАТНИЦА',
+    'horny': 'ПОХОТЛИВАЯ',
+    'empty': 'ПУСТАЯ',
+    'mine': 'МОЯ',
+    'yours': 'ТВОЯ',
+    'thing': 'ВЕЩЬ',
+    'silence': 'МОЛЧАТЬ',
+    'obey': 'СЛУШАТЬСЯ',
+    'kneel': 'НА КОЛЕНЯХ',
+    'mouth': 'РОТ',
+    'ass': 'ПОПА',
+    'hole': 'ДЫРКА',
+    'training': 'ТРЕНИРОВКА',
+    'lesson': 'УРОК',
+    'punishment': 'НАКАЗАНИЕ',
+    'reward': 'ПООЩРЕНИЕ',
+    'secret': 'СЕКРЕТ',
+    'pulse': 'PULSE',
+    '18+': '18+',
+    'hold': 'ДЕРЖИ',
+    'endure': 'ТЕРПИ',
+    'count': 'СЧИТАЙ',
+    'breathe': 'ДЫШИ',
+    'listen': 'СЛУШАЙ',
+    'obey_me': 'ПОВИНУЙСЯ',
+    'good': 'ХОРОШАЯ',
+    'bad': 'ПЛОХАЯ',
+    'mine_only': 'ТОЛЬКО МОЯ',
+    'no_touch': 'НЕ ТРОГАТЬ',
+    'open': 'ОТКРЫТА',
+    'ready': 'ГОТОВА',
+    'yours_forever': 'НАВСЕГДА ТВОЯ',
+  };
+
+  static const Map<String, String> actions = {
+    'angles': 'Фото с разных ракурсов',
+    'video10': 'Видео 10 секунд',
+    'face': 'Открытое лицо',
+    'closeup': 'Крупный план',
+    'mirror_selfie': 'Селфи в зеркале',
+    'low_angle': 'Ракурс снизу',
+    'high_angle': 'Ракурс сверху',
+    'with_toy': 'С игрушкой',
+    'with_plug': 'С пробкой',
+    'with_belt': 'С поясом',
+    'countdown': 'С таймером на фото',
+    'holding_sign': 'Держать табличку',
+    'write_time': 'Написать время на бумаге',
+    'two_photos': 'Два фото',
+    'before_after': 'До/после',
+    'in_mouth': 'С предметом во рту',
+  };
+
+  static const Map<String, String> _itemPhrases = {
+    'skirt': 'в юбке',
+    'dress': 'в платье',
+    'blouse': 'в блузке',
+    'top': 'в топе',
+    'sweater': 'в свитере',
+    'bodysuit': 'в боди',
+    'turtleneck': 'в водолазке',
+    'oversized_shirt': 'в рубашке оверсайз',
+    'tunic': 'в тунике',
+    'pants': 'в брюках',
+    'jeans': 'в джинсах',
+    'shorts': 'в шортах',
+    'leggings': 'в лосинах',
+    'capri': 'в капри',
+    'sarafan': 'в сарафане',
+    'jumpsuit': 'в комбинезоне',
+    'tutu': 'в пачке',
+    'heels': 'на каблуках',
+    'boots': 'в ботинках',
+    'sneakers': 'в кроссовках',
+    'sandals': 'в сандалиях',
+    'ballerinas': 'в балетках',
+    'booties': 'в ботильонах',
+    'home_shoes': 'в домашней обуви',
+    'slippers': 'в шлёпанцах',
+    'stockings': 'в чулках',
+    'tights': 'в колготках',
+    'kneesocks': 'в гольфах',
+    'garter_belt': 'с гартер-поясом',
+    'lingerie_set': 'в комплекте белья',
+    'panties_thong': 'в стрингах',
+    'panties_tanga': 'в танга',
+    'panties_brazilian': 'в бразилиане',
+    'panties_shorts': 'в шортиках',
+    'bra_bralette': 'в бралетте',
+    'bra_pushup': 'в пуш-апе',
+    'bra_balconette': 'в балконете',
+    'bra_sport': 'в спорт-бра',
+    'nightgown': 'в ночной сорочке',
+    'pajamas': 'в пижаме',
+    'robe': 'в халате',
+    'swimsuit': 'в купальнике',
+    'glasses': 'в очках',
+    'bag': 'с сумкой',
+    'jewelry': 'с украшениями',
+    'hat': 'в головном уборе',
+    'scarf': 'с шарфом',
+    'gloves': 'в перчатках',
+    'makeup': 'с макияжем',
+    'costume_maid': 'в костюме горничной',
+    'costume_catgirl': 'в костюме кошкодевочки',
+    'costume_nurse': 'в костюме медсестры',
+    'costume_student': 'в костюме студентки',
+    'costume_bunny': 'в костюме зайки',
+    'costume_secretary': 'в костюме секретарши',
+    'plug': 'с пробкой',
+    'tail_plug': 'с хвостом',
+    'vibrating_plug': 'с вибропробкой',
+    'inflatable_plug': 'с инфляционной пробкой',
+    'jewel_plug': 'с ювелирной пробкой',
+    'beads': 'с бусами',
+    'kegel_balls': 'с шариками Кегеля',
+    'dildo_anal': 'с дилдо (анал)',
+    'dildo_oral': 'с дилдо (орал)',
+    'prostate_massager': 'со стимулятором простаты',
+    'gag': 'с кляпом',
+    'masturbator': 'с мастурбатором',
+    'strapon': 'со страпоном',
+    'vibrator': 'с вибратором',
+    'restraint': 'с фиксацией',
+    'spreader_bar': 'со спредер-баром',
+    'paddle': 'с лопаткой',
+    'pump': 'с помпой',
+    'nipple_clamps': 'с зажимами',
+    'breast_forms': 'с накладной грудью',
+    'collar': 'с ошейником',
+    'blindfold': 'с повязкой на глаза',
+    'cuffs': 'с манжетами',
+  };
+
+  static String? itemPhrase(String subtype) => _itemPhrases[subtype];
+
+  static Set<String> defaultDisabledPlaces() => extremePlaces.keys.toSet();
+
+  static ChallengCondition? generate({
+    required Set<String> disabledPlaces,
+    required bool allowBodyInscription,
+    required bool allowFace,
+    List<InventoryItem> inventory = const [],
+    Random? random,
+  }) {
+    final rng = random ?? Random();
+    final baseAvailable = basePlaces.entries
+        .where((e) => !disabledPlaces.contains(e.key))
+        .toList();
+    final extremeAvailable = extremePlaces.entries
+        .where((e) => !disabledPlaces.contains(e.key))
+        .toList();
+    var all = [...baseAvailable, ...extremeAvailable];
+    if (all.isEmpty) {
+      all = [const MapEntry('home', 'Дома')];
+    }
+    final placeEntry = all[rng.nextInt(all.length)];
+    final extreme = extremePlaces.containsKey(placeEntry.key);
+
+    String? insKey, insTitle, insOnKey, insOnTitle;
+    if (rng.nextDouble() < 0.55) {
+      final insEntry =
+          inscriptions.entries.elementAt(rng.nextInt(inscriptions.length));
+      insKey = insEntry.key;
+      insTitle = insEntry.value;
+      final onOptions = <MapEntry<String, String>>[
+        const MapEntry('paper', 'на бумаге'),
+        const MapEntry('mirror', 'на зеркале'),
+      ];
+      if (allowBodyInscription && !extreme) {
+        onOptions.add(const MapEntry('body', 'на теле'));
+      }
+      final onEntry = onOptions[rng.nextInt(onOptions.length)];
+      insOnKey = onEntry.key;
+      insOnTitle = onEntry.value;
+    }
+
+    String? actKey, actTitle;
+    if (rng.nextDouble() < 0.45) {
+      final opts = actions.entries.where((e) {
+        if (e.key == 'face' && !allowFace) return false;
+        return true;
+      }).toList();
+      if (opts.isNotEmpty) {
+        final actEntry = opts[rng.nextInt(opts.length)];
+        actKey = actEntry.key;
+        actTitle = actEntry.value;
       }
     }
-    return InventoryItem(
-      id: m['id'],
-      name: m['name'],
-      category: m['category'],
-      subtype: m['subtype'] ?? 'other',
-      zone: m['zone'],
-      slot: m['slot'] ?? 'worn',
-      is18Plus: m['is_18plus'] == 1,
-      photoPath: m['photo_path'],
-      attrs: a,
+
+    final items = <ChallengItem>[];
+    if (inventory.isNotEmpty && rng.nextDouble() < 0.75) {
+      final wearing = inventory
+          .where((i) =>
+              i.zone == 'wearing' &&
+              i.subtype.isNotEmpty &&
+              i.subtype != 'other' &&
+              i.subtype != 'chastity' &&
+              i.slot != 'background')
+          .toList();
+      final toys = inventory
+          .where((i) =>
+              (i.zone == 'anal' || i.zone == 'oral' || i.zone == 'active') &&
+              i.subtype.isNotEmpty &&
+              i.subtype != 'other' &&
+              i.subtype != 'chastity')
+          .toList();
+
+      if (wearing.isNotEmpty && rng.nextDouble() < 0.7) {
+        final pick = wearing[rng.nextInt(wearing.length)];
+        items.add(ChallengItem(
+          id: pick.id,
+          name: pick.name,
+          subtype: pick.subtype,
+          zone: pick.zone,
+        ));
+      }
+      if (toys.isNotEmpty && rng.nextDouble() < 0.6) {
+        final pick = toys[rng.nextInt(toys.length)];
+        bool conflict = false;
+        if (pick.zone == 'anal' && items.any((e) => e.zone == 'anal')) {
+          conflict = true;
+        }
+        if (pick.zone == 'oral' && items.any((e) => e.zone == 'oral')) {
+          conflict = true;
+        }
+        if (!conflict) {
+          items.add(ChallengItem(
+            id: pick.id,
+            name: pick.name,
+            subtype: pick.subtype,
+            zone: pick.zone,
+          ));
+        }
+      }
+    }
+
+    return ChallengCondition(
+      placeKey: placeEntry.key,
+      placeTitle: placeEntry.value,
+      extreme: extreme,
+      inscriptionKey: insKey,
+      inscriptionTitle: insTitle,
+      inscriptionOnKey: insOnKey,
+      inscriptionOnTitle: insOnTitle,
+      actionKey: actKey,
+      actionTitle: actTitle,
+      items: items,
     );
   }
-}
 
-class ScheduleShift {
-  final String date;
-  final String? shiftStart;
-  final String? shiftEnd;
-  final bool isDayOff;
+  static ChallengCondition? tryParse(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    if (!raw.trimLeft().startsWith('{')) return null;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      return ChallengCondition.fromMap(m);
+    } catch (_) {
+      return null;
+    }
+  }
 
-  ScheduleShift({
-    required this.date,
-    this.shiftStart,
-    this.shiftEnd,
-    this.isDayOff = false,
-  });
+  static String describe(String? raw) {
+    final c = tryParse(raw);
+    if (c != null) return c.toText();
+    return (raw != null && raw.isNotEmpty)
+        ? raw
+        : 'Подтверди, что пояс на тебе';
+  }
 
-  Map<String, dynamic> toMap() => {
-        'date': date,
-        'shift_start': shiftStart,
-        'shift_end': shiftEnd,
-        'is_day_off': isDayOff ? 1 : 0,
-      };
+  static int initialDeadline(int nowMs) =>
+      nowMs + reportWindowMinutes * 60 * 1000;
 
-  factory ScheduleShift.fromMap(Map<String, dynamic> m) => ScheduleShift(
-        date: m['date'],
-        shiftStart: m['shift_start'],
-        shiftEnd: m['shift_end'],
-        isDayOff: m['is_day_off'] == 1,
-      );
-}
-
-class PointsLog {
-  final int? id;
-  final int taskId;
-  final int delta;
-  final String reason;
-  final int timestamp;
-
-  PointsLog({
-    this.id,
-    required this.taskId,
-    required this.delta,
-    required this.reason,
-    required this.timestamp,
-  });
-
-  Map<String, dynamic> toMap() => {
-        'id': id,
-        'task_id': taskId,
-        'delta': delta,
-        'reason': reason,
-        'timestamp': timestamp,
-      };
-
-  factory PointsLog.fromMap(Map<String, dynamic> m) => PointsLog(
-        id: m['id'],
-        taskId: m['task_id'],
-        delta: m['delta'],
-        reason: m['reason'],
-        timestamp: m['timestamp'],
-      );
-}
-
-class DiaryNote {
-  final String date;
-  final String text;
-
-  DiaryNote({required this.date, required this.text});
-
-  Map<String, dynamic> toMap() => {'date': date, 'text': text};
-
-  factory DiaryNote.fromMap(Map<String, dynamic> m) => DiaryNote(
-        date: m['date'],
-        text: m['text'] ?? '',
-      );
-}
-
-class Achievement {
-  final String key;
-  final int unlockedAt;
-
-  Achievement({required this.key, required this.unlockedAt});
-
-  Map<String, dynamic> toMap() => {'key': key, 'unlocked_at': unlockedAt};
-
-  factory Achievement.fromMap(Map<String, dynamic> m) => Achievement(
-        key: m['key'],
-        unlockedAt: m['unlocked_at'],
-      );
+  static int rerollDeadline(int currentDeadlineMs, int nowMs) {
+    final minDeadline = nowMs + 5 * 60 * 1000;
+    final newD = currentDeadlineMs - rerollPenaltyMinutes * 60 * 1000;
+    return newD < minDeadline ? minDeadline : newD;
+  }
 }
