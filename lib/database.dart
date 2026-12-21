@@ -197,6 +197,11 @@ class DatabaseHelper {
     return updateTask(id, {'status': status});
   }
 
+  Future<int> deleteTask(int id) async {
+    final db = await database;
+    return await db.delete('tasks', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<void> extendTask(int id, int addSec, int addReward) async {
     final db = await database;
     await db.rawUpdate(
