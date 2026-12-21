@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
 import 'app_icon_service.dart';
+import 'database.dart';
+import 'hypno_words_screen.dart';
 import 'schedule_screen.dart';
 import 'stats_screen.dart';
-import 'services.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -25,17 +25,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _notifEnabled = true;
   int _notifHour = 21;
   int _sleepHours = 8;
-  String _notificationProfile = 'lark';
-  int _activeHoursStart = 12;
-  int _activeHoursEnd = 3;
-  int _quietHoursStart = 4;
-  int _quietHoursEnd = 11;
-  bool _randomPingsEnabled = true;
-  int _randomPingsPerDay = 2;
-  bool _hypnoEnabled = false;
-  String _hypnoCategory = 'general';
-  final TextEditingController _hypnoCustomController = TextEditingController();
-  int _checkIntervalHours = 24;
+  int _checkIntervalMin = 1440;
   Set<String> _disabled = {};
 
   static const List<Map<String, dynamic>> _categories = [
@@ -159,23 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notifEnabled = prefs.getBool('notif_enabled') ?? true;
       _notifHour = prefs.getInt('notif_hour') ?? 21;
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
-      _notificationProfile =
-          prefs.getString('notification_profile') ?? 'lark';
-      _activeHoursStart = prefs.getInt('active_hours_start') ?? 12;
-      _activeHoursEnd = prefs.getInt('active_hours_end') ?? 3;
-      _quietHoursStart = prefs.getInt('quiet_hours_start') ?? 4;
-      _quietHoursEnd = prefs.getInt('quiet_hours_end') ?? 11;
-      _randomPingsEnabled =
-          prefs.getBool('random_pings_enabled') ?? true;
-      _randomPingsPerDay =
-          prefs.getInt('random_pings_per_day') ?? 2;
-      _hypnoEnabled = prefs.getBool('hypno_enabled') ?? false;
-      _hypnoCategory =
-          prefs.getString('hypno_category') ?? 'general';
-      _hypnoCustomController.text =
-          prefs.getString('hypno_custom') ?? '';
-      _checkIntervalHours =
-          prefs.getInt('check_interval_hours') ?? 24;
+      _checkIntervalMin = prefs.getInt('check_interval_min') ?? 1440;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
       _isLoading = false;
     });
@@ -230,7 +204,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       'calendar': 'Календарь (нейтральная)',
       'utilities': 'Утилиты (нейтральная)',
     };
-
     final picked = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF16161A),
@@ -242,19 +215,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: keys
               .map((k) => ListTile(
-            title: Text(labels[k]!),
-            trailing: _appIconKey == k
-                ? const Icon(Icons.check, color: Color(0xFFC77DFF))
-                : null,
-            onTap: () => Navigator.pop(ctx, k),
-          ))
+                    title: Text(labels[k]!),
+                    trailing: _appIconKey == k
+                        ? const Icon(Icons.check, color: Color(0xFFC77DFF))
+                        : null,
+                    onTap: () => Navigator.pop(ctx, k),
+                  ))
               .toList(),
         ),
       ),
     );
-
     if (picked == null || picked == _appIconKey) return;
-
     setState(() => _appIconKey = picked);
     await _save('app_icon_key', picked);
     try {
@@ -262,10 +233,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
   }
 
-  @override
-  void dispose() {
-    _hypnoCustomController.dispose();
-    super.dispose();
+  Future<void> _forceCheckNow() async {
+    final tasks = await DatabaseHelper.instance.getTasks();
+    final belt = tasks.where((t) => t.isBeltOrBg && t.status == 'active').toList();
+    if (belt.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Нет активного пояса')),
+        );
+      }
+      return;
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    for (final t in belt) {
+      if (t.id == null) continue;
+      await DatabaseHelper.instance.updateTask(t.id!, {
+        'check_deadline': nowMs - 1000,
+        'last_check_at': nowMs - ((t.checkIntervalSec ?? 86400) + 10) * 1000,
+      });
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Проверка пояса вызвана')),
+      );
+    }
+  }
+
+  String _intervalLabel(int min) {
+    if (min >= 1440) return '24 ч';
+    if (min >= 60) return '${(min / 60).round()} ч';
+    return '$min мин';
   }
 
   @override
@@ -278,11 +275,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
         children: [
-          const Text('Настройки',
-              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+          const Text(
+            'Настройки',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          ),
           const SizedBox(height: 16),
-
-          // Статистика
           InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: () {
@@ -308,11 +305,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Статистика',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.bold)),
-                        Text('Баллы, стрик, достижения и графики',
-                            style: TextStyle(fontSize: 12, color: Colors.grey)),
+                        Text(
+                          'Статистика',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Баллы, стрик, достижения и графики',
+                          style: TextStyle(fontSize: 12, color: Colors.grey),
+                        ),
                       ],
                     ),
                   ),
@@ -321,28 +324,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-
           const SizedBox(height: 20),
           _sectionTitle('Приватность'),
-
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.apps, color: Colors.grey),
             title: const Text('Иконка приложения'),
-            subtitle: Text(_appIconLabel(),
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: Text(
+              _appIconLabel(),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: _showIconPicker,
           ),
-
           const Divider(color: Colors.white10),
-
           _sectionTitle('График и работа'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Учитывать рабочее время'),
-            subtitle: const Text('Не выдавать тяжёлые задания на работе',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: const Text(
+              'Не выдавать тяжёлые задания на работе',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             value: _workMode,
             activeColor: const Color(0xFF9D4EDD),
             onChanged: (v) {
@@ -358,8 +361,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _workModeType == 'min'
                   ? 'Минимум'
                   : _workModeType == 'full'
-                  ? 'Полный'
-                  : 'Базовый',
+                      ? 'Полный'
+                      : 'Базовый',
               style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
@@ -369,8 +372,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.calendar_month, color: Colors.grey),
             title: const Text('Мой график смен'),
-            subtitle: const Text('Настроить дни и часы работы',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: const Text(
+              'Настроить дни и часы работы',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: () {
               Navigator.push(
@@ -392,9 +397,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _save('sleep_hours', v.round());
             },
           ),
-
           const Divider(color: Colors.white10),
-
           _sectionTitle('Пресет заданий'),
           GridView.count(
             crossAxisCount: 2,
@@ -410,7 +413,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _presetCard('max', 'Максимум', 'Всё, включая актив', 10),
             ],
           ),
-
           const SizedBox(height: 16),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -480,10 +482,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ],
           ),
-
+          const Divider(color: Colors.white10),
+          _sectionTitle('Гипно-слова'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.psychology_outlined, color: Colors.grey),
+            title: const Text('Гипно-слова'),
+            subtitle: const Text(
+              'Фразы во время ритма',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HypnoWordsScreen()),
+              );
+            },
+          ),
+          const Divider(color: Colors.white10),
+          _sectionTitle('Фото-проверка пояса'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.timer_outlined,
+                        size: 18, color: Colors.grey),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Интервал проверки',
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ),
+                    Text(
+                      _intervalLabel(_checkIntervalMin),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFFC77DFF),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: _checkIntervalMin.clamp(1, 1440).toDouble(),
+                  min: 1,
+                  max: 1440,
+                  divisions: 1439,
+                  activeColor: const Color(0xFF9D4EDD),
+                  inactiveColor: Colors.white12,
+                  onChanged: (v) {
+                    setState(() => _checkIntervalMin = v.round());
+                    _save('check_interval_min', v.round());
+                  },
+                ),
+                Wrap(
+                  spacing: 8,
+                  children: [1, 10, 60, 1440]
+                      .map((m) => ChoiceChip(
+                            label: Text(_intervalLabel(m)),
+                            selected: _checkIntervalMin == m,
+                            selectedColor: const Color(0xFF5B2E7F),
+                            onSelected: (_) {
+                              setState(() => _checkIntervalMin = m);
+                              _save('check_interval_min', m);
+                            },
+                          ))
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.camera_alt_outlined, color: Colors.grey),
+            title: const Text('Проверить сейчас'),
+            subtitle: const Text(
+              'Принудительно вызвать отчёт по активному поясу',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            onTap: _forceCheckNow,
+          ),
           const Divider(color: Colors.white10),
           _sectionTitle('Баллы и задания'),
-
           _sliderTile(
             title: 'Одновременные задания',
             valueLabel: 'Максимум: $_maxTasks',
@@ -510,15 +596,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _save('daily_limit', v.round());
             },
           ),
-
           const Divider(color: Colors.white10),
           _sectionTitle('Безопасность и уведомления'),
-
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Чекбокс безопасности'),
-            subtitle: const Text('Подтверждение перед стартом задания',
-                style: TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: const Text(
+              'Подтверждение перед стартом задания',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             value: _safetyCheckbox,
             activeColor: const Color(0xFF9D4EDD),
             onChanged: (v) {
@@ -529,8 +615,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Вечернее напоминание'),
-            subtitle: Text('Каждый день в $_notifHour:00',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
+            subtitle: Text(
+              'Каждый день в $_notifHour:00',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
             value: _notifEnabled,
             activeColor: const Color(0xFF9D4EDD),
             onChanged: (v) {
@@ -551,173 +639,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _save('notif_hour', v.round());
             },
           ),
-          _sectionTitle('Профиль уведомлений'),
-          DropdownButton<String>(
-            value: _notificationProfile,
-            isExpanded: true,
-            items: const [
-              DropdownMenuItem(value: 'lark', child: Text('Жаворонок')),
-              DropdownMenuItem(value: 'owl', child: Text('Сова')),
-              DropdownMenuItem(value: 'custom', child: Text('Свой')),
-            ],
-            onChanged: (value) async {
-              if (value == null) return;
-              setState(() => _notificationProfile = value);
-              await _save('notification_profile', value);
-              await applyNotificationProfile();
-              if (value == 'lark' || value == 'owl') {
-                final prefs = await SharedPreferences.getInstance();
-                setState(() {
-                  _activeHoursStart =
-                      prefs.getInt('active_hours_start') ?? _activeHoursStart;
-                  _activeHoursEnd =
-                      prefs.getInt('active_hours_end') ?? _activeHoursEnd;
-                  _quietHoursStart =
-                      prefs.getInt('quiet_hours_start') ?? _quietHoursStart;
-                  _quietHoursEnd =
-                      prefs.getInt('quiet_hours_end') ?? _quietHoursEnd;
-                });
-              }
-            },
-          ),
-          _sectionTitle('Активные часы'),
-          _sliderTile(
-            title: 'Начало',
-            valueLabel: '$_activeHoursStart:00',
-            icon: Icons.wb_sunny_outlined,
-            value: _activeHoursStart.toDouble(),
-            min: 0,
-            max: 23,
-            divisions: 23,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _activeHoursStart = value);
-              _save('active_hours_start', value);
-            },
-          ),
-          _sliderTile(
-            title: 'Конец',
-            valueLabel: '$_activeHoursEnd:00',
-            icon: Icons.nights_stay_outlined,
-            value: _activeHoursEnd.toDouble(),
-            min: 0,
-            max: 23,
-            divisions: 23,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _activeHoursEnd = value);
-              _save('active_hours_end', value);
-            },
-          ),
-          _sectionTitle('Тихие часы'),
-          _sliderTile(
-            title: 'Начало',
-            valueLabel: '$_quietHoursStart:00',
-            icon: Icons.bedtime_outlined,
-            value: _quietHoursStart.toDouble(),
-            min: 0,
-            max: 23,
-            divisions: 23,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _quietHoursStart = value);
-              _save('quiet_hours_start', value);
-            },
-          ),
-          _sliderTile(
-            title: 'Конец',
-            valueLabel: '$_quietHoursEnd:00',
-            icon: Icons.wb_twilight,
-            value: _quietHoursEnd.toDouble(),
-            min: 0,
-            max: 23,
-            divisions: 23,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _quietHoursEnd = value);
-              _save('quiet_hours_end', value);
-            },
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Случайные пинки'),
-            value: _randomPingsEnabled,
-            activeColor: const Color(0xFF9D4EDD),
-            onChanged: (v) {
-              setState(() => _randomPingsEnabled = v);
-              _save('random_pings_enabled', v);
-            },
-          ),
-          _sliderTile(
-            title: 'В день',
-            valueLabel: '$_randomPingsPerDay',
-            icon: Icons.campaign_outlined,
-            value: _randomPingsPerDay.toDouble(),
-            min: 1,
-            max: 5,
-            divisions: 4,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _randomPingsPerDay = value);
-              _save('random_pings_per_day', value);
-            },
-          ),
-          _sectionTitle('Гипно-слова'),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Показывать фразы'),
-            value: _hypnoEnabled,
-            activeColor: const Color(0xFF9D4EDD),
-            onChanged: (v) {
-              setState(() => _hypnoEnabled = v);
-              _save('hypno_enabled', v);
-            },
-          ),
-          DropdownButton<String>(
-            value: _hypnoCategory,
-            isExpanded: true,
-            items: const [
-              DropdownMenuItem(value: 'general', child: Text('Общие')),
-              DropdownMenuItem(value: 'toy', child: Text('Toy')),
-              DropdownMenuItem(value: 'oral', child: Text('Орал')),
-              DropdownMenuItem(value: 'chastity', child: Text('Пояс верности')),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() => _hypnoCategory = value);
-              _save('hypno_category', value);
-            },
-          ),
-          TextField(
-            controller: _hypnoCustomController,
-            minLines: 3,
-            maxLines: 6,
-            decoration: const InputDecoration(
-              labelText: 'Свои фразы',
-              hintText: 'Каждая фраза с новой строки',
-            ),
-          ),
-          const SizedBox(height: 8),
-          ElevatedButton(
-            onPressed: () =>
-                _save('hypno_custom', _hypnoCustomController.text),
-            child: const Text('Сохранить'),
-          ),
-          _sectionTitle('Пояс'),
-          _sliderTile(
-            title: 'Интервал фото-проверки',
-            valueLabel: '$_checkIntervalHours ч',
-            icon: Icons.photo_camera_outlined,
-            value: _checkIntervalHours.toDouble(),
-            min: 6,
-            max: 48,
-            divisions: 42,
-            onChanged: (v) {
-              final value = v.round();
-              setState(() => _checkIntervalHours = value);
-              _save('check_interval_hours', value);
-            },
-          ),
         ],
       ),
     );
@@ -736,8 +657,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             ListTile(
               title: const Text('Минимум'),
-              subtitle: const Text('Только фон (пояс). Остальное — дома',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              subtitle: const Text(
+                'Только фон (пояс). Остальное — дома',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
               trailing: _workModeType == 'min'
                   ? const Icon(Icons.check, color: Color(0xFFC77DFF))
                   : null,
@@ -749,8 +672,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             ListTile(
               title: const Text('Базовый'),
-              subtitle: const Text('Одежда, практика, пробка на ношение',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              subtitle: const Text(
+                'Одежда, практика, пробка на ношение',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
               trailing: _workModeType == 'base'
                   ? const Icon(Icons.check, color: Color(0xFFC77DFF))
                   : null,
@@ -762,8 +687,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             ListTile(
               title: const Text('Полный'),
-              subtitle: const Text('Всё, кроме активных игрушек',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              subtitle: const Text(
+                'Всё, кроме активных игрушек',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
               trailing: _workModeType == 'full'
                   ? const Icon(Icons.check, color: Color(0xFFC77DFF))
                   : null,
@@ -780,13 +707,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _sectionTitle(String title) => Padding(
-    padding: const EdgeInsets.only(top: 10, bottom: 10),
-    child: Text(title,
-        style: const TextStyle(
+        padding: const EdgeInsets.only(top: 10, bottom: 10),
+        child: Text(
+          title,
+          style: const TextStyle(
             fontSize: 16,
             color: Color(0xFFC77DFF),
-            fontWeight: FontWeight.bold)),
-  );
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      );
 
   Widget _presetCard(String key, String title, String subtitle, int slots) {
     final selected = _taskPreset == key;
@@ -813,26 +743,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: selected ? const Color(0xFFC77DFF) : Colors.white,
-                    )),
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: selected ? const Color(0xFFC77DFF) : Colors.white,
+                  ),
+                ),
                 const SizedBox(height: 4),
-                Text(subtitle,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  subtitle,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
-            Text('Слотов: $slots',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: selected
-                      ? const Color(0xFFC77DFF)
-                      : Colors.grey[500],
-                )),
+            Text(
+              'Слотов: $slots',
+              style: TextStyle(
+                fontSize: 12,
+                color:
+                    selected ? const Color(0xFFC77DFF) : Colors.grey[500],
+              ),
+            ),
           ],
         ),
       ),
@@ -859,12 +794,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Icon(icon, size: 18, color: Colors.grey),
               const SizedBox(width: 10),
               Expanded(child: Text(title, style: const TextStyle(fontSize: 15))),
-              Text(valueLabel,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFFC77DFF),
-                    fontWeight: FontWeight.w600,
-                  )),
+              Text(
+                valueLabel,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFFC77DFF),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ],
           ),
           SliderTheme(
@@ -885,4 +822,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
-}
+} 
