@@ -13,6 +13,8 @@ import 'duration_format.dart';
 import 'models.dart';
 import 'generator.dart';
 import 'combo_engine.dart';
+import 'hypno_engine.dart';
+import 'hypno_screen.dart';
 import 'inventory_screen.dart';
 import 'settings_screen.dart';
 import 'task_detail_screen.dart';
@@ -443,6 +445,8 @@ class _TodayScreenState extends State<TodayScreen> {
     final level = prefs.getString('task_preset') ??
         prefs.getString('active_preset') ??
         'custom';
+    final hypnoDurationMin =
+        prefs.getInt('hypno_duration_min') ?? HypnoEngine.defaultDurationMin;
 
     final result = _generator.generateTask(
       activeTasks: _tasks,
@@ -453,6 +457,7 @@ class _TodayScreenState extends State<TodayScreen> {
       disabledCategories: _disabledCategories,
       forceRare: forceRare,
       level: level,
+      hypnoDurationMin: hypnoDurationMin,
     );
 
     if (result == null) {
@@ -535,6 +540,14 @@ class _TodayScreenState extends State<TodayScreen> {
     _loadAll();
   }
 
+  Future<void> _openHypno(TaskItem task) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => HypnoScreen(task: task)),
+    );
+    _loadAll();
+  }
+
   String _taskIconKey(TaskItem task, InventoryItem linkedItem) {
     if (task.itemId != null &&
         linkedItem.subtype.isNotEmpty &&
@@ -575,6 +588,15 @@ class _TodayScreenState extends State<TodayScreen> {
     return d.year == now.year && d.month == now.month && d.day == now.day;
   }
 
+  bool _hasActiveBelt() {
+    for (final t in _tasks) {
+      if (t.isBeltOrBg && (t.status == 'active' || t.status == 'paused')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -592,12 +614,26 @@ class _TodayScreenState extends State<TodayScreen> {
       }
     }
 
+    TaskItem? hypnoTask;
+    for (final t in _tasks) {
+      if (t.isHypno &&
+          (t.status == 'planned' ||
+              t.status == 'active' ||
+              t.status == 'paused')) {
+        hypnoTask = t;
+        break;
+      }
+    }
+    final Set<int> hypnoMemberIds =
+        hypnoTask != null ? hypnoTask.hypnoMemberIds.toSet() : <int>{};
+
     final dailyActiveRaw = _tasks
         .where((t) =>
             t.kind == 'daily' &&
             (t.status == 'planned' ||
                 t.status == 'active' ||
-                t.status == 'paused'))
+                t.status == 'paused') &&
+            !(t.id != null && hypnoMemberIds.contains(t.id)))
         .toList();
     final Map<String, TaskItem> dailyByCat = {};
     for (final t in dailyActiveRaw) {
@@ -608,11 +644,24 @@ class _TodayScreenState extends State<TodayScreen> {
     final active = _tasks
         .where((t) =>
             (t.status == 'active' || t.status == 'paused') &&
-            t.kind != 'daily')
-        .toList();
+            t.kind != 'daily' &&
+            !t.isHypno &&
+            !(t.id != null && hypnoMemberIds.contains(t.id)))
+        .toList()
+      ..sort((a, b) {
+        final ab = a.isBeltOrBg ? 0 : 1;
+        final bb = b.isBeltOrBg ? 0 : 1;
+        return ab.compareTo(bb);
+      });
+
     final planned = _tasks
-        .where((t) => t.status == 'planned' && t.kind != 'daily')
+        .where((t) =>
+            t.status == 'planned' &&
+            t.kind != 'daily' &&
+            !t.isHypno &&
+            !(t.id != null && hypnoMemberIds.contains(t.id)))
         .toList();
+
     final doneToday = _tasks
         .where((t) =>
             t.status == 'done' &&
@@ -846,6 +895,19 @@ class _TodayScreenState extends State<TodayScreen> {
                           ),
                           const SizedBox(height: 20),
                         ],
+                        if (hypnoTask != null) ...[
+                          const Text(
+                            'ОСОБЫЕ',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFC77DFF),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          _buildHypnoCard(hypnoTask),
+                          const SizedBox(height: 20),
+                        ],
                         if (dailyActive.isNotEmpty) ...[
                           const Text(
                             'Ежедневные',
@@ -922,6 +984,130 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   ),
                 ),
+    );
+  }
+
+  Widget _buildHypnoCard(TaskItem hypno) {
+    final memberIds = hypno.hypnoMemberIds;
+    final members = <TaskItem>[];
+    for (final id in memberIds) {
+      for (final t in _tasks) {
+        if (t.id == id) {
+          members.add(t);
+          break;
+        }
+      }
+    }
+    final hSec = hypno.hypnoDurationSec ?? hypno.durationSec ?? 0;
+    final durText = hSec > 0 ? HypnoEngine.formatDuration(hSec) : '—';
+    final isActive = hypno.status == 'active';
+    final belt = _hasActiveBelt();
+
+    return GestureDetector(
+      onTap: () => _openHypno(hypno),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1A1226),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: const Color(0xFFC77DFF),
+            width: 1.6,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF9D4EDD).withOpacity(0.35),
+              blurRadius: 18,
+              spreadRadius: 1,
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.blur_on, color: Color(0xFFC77DFF), size: 26),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    hypno.title,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                Text(
+                  durText,
+                  style: const TextStyle(
+                    color: Color(0xFFC77DFF),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              isActive
+                  ? 'Идёт погружение — нажми, чтобы открыть'
+                  : 'Нажми, чтобы настроить и начать',
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            const SizedBox(height: 10),
+            if (members.isEmpty && !belt)
+              const Text(
+                'Пока пусто — добавь таски перед стартом',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              )
+            else ...[
+              const Text(
+                'В гипнозе:',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFFE0C3FC),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              if (belt)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_outline,
+                          size: 14, color: Color(0xFFC77DFF)),
+                      SizedBox(width: 6),
+                      Text(
+                        'Пояс верности',
+                        style: TextStyle(
+                            fontSize: 13, color: Color(0xFFE0C3FC)),
+                      ),
+                    ],
+                  ),
+                ),
+              ...members.map((m) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.circle,
+                            size: 6, color: Color(0xFFC77DFF)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            m.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
