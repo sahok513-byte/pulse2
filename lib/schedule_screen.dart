@@ -95,19 +95,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_selectionMode)
-                Checkbox(
-                  value: _selectedDates.contains(dateStr),
-                  onChanged: (value) {
-                    setState(() {
-                      if (value == true) {
-                        _selectedDates.add(dateStr);
-                      } else {
-                        _selectedDates.remove(dateStr);
-                      }
-                    });
-                  },
-                ),
               SwitchListTile(
                 title: const Text('Выходной'),
                 value: isDayOff,
@@ -401,6 +388,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
+                        if (_selectionMode)
+                          Checkbox(
+                            materialTapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                            value: _selectedDates.contains(dateStr),
+                            onChanged: (value) {
+                              setState(() {
+                                if (value == true) {
+                                  _selectedDates.add(dateStr);
+                                } else {
+                                  _selectedDates.remove(dateStr);
+                                }
+                              });
+                            },
+                          ),
                         Text(
                           '$day',
                           style: TextStyle(

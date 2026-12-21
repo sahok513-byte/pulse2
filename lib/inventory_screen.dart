@@ -429,7 +429,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
-            ),
             );
             if (source == null) return;
             final XFile? photo =
@@ -521,6 +520,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               ),
                             ],
                           ),
+                        ),
                         ),
                       );
                     }).toList(),

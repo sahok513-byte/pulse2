@@ -329,8 +329,6 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _phraseHideTimer?.cancel();
-    _hypnoController?.dispose();
     super.dispose();
   }
 
@@ -874,6 +872,8 @@ class _PacerScreenState extends State<PacerScreen>
   @override
   void dispose() {
     _timer?.cancel();
+    _phraseHideTimer?.cancel();
+    _hypnoController?.dispose();
     super.dispose();
   }
 
