@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database.dart';
 import 'hypno_engine.dart';
@@ -40,6 +42,16 @@ class _HypnoScreenState extends State<HypnoScreen>
   bool _wordsHasCustom = false;
   final List<_HypnoWord> _words = [];
   final math.Random _rng = math.Random();
+
+  AudioPlayer? _musicPlayer;
+  FlutterTts? _tts;
+  bool _audioStarted = false;
+  bool _musicEnabled = true;
+  double _musicVolume = 0.5;
+  bool _voiceEnabled = true;
+  double _voiceRate = 0.9;
+  double _voicePitch = 0.9;
+  bool _speaking = false;
 
   static const Map<String, List<String>> _defaultWords = {
     'general': [
@@ -133,6 +145,80 @@ class _HypnoScreenState extends State<HypnoScreen>
     return _defaultWords[_wordsCategory] ?? _defaultWords['general']!;
   }
 
+  Future<void> _startAudio() async {
+    if (_audioStarted) return;
+    _audioStarted = true;
+    final prefs = await SharedPreferences.getInstance();
+    _musicEnabled = prefs.getBool('hypno_music_enabled') ?? true;
+    _musicVolume = prefs.getDouble('hypno_music_volume') ?? 0.5;
+    _voiceEnabled = prefs.getBool('hypno_voice_enabled') ?? true;
+    _voiceRate = prefs.getDouble('hypno_voice_rate') ?? 0.9;
+    _voicePitch = prefs.getDouble('hypno_voice_pitch') ?? 0.9;
+
+    if (_musicEnabled && _musicVolume > 0) {
+      try {
+        _musicPlayer = AudioPlayer();
+        await _musicPlayer!.setReleaseMode(ReleaseMode.loop);
+        await _musicPlayer!.setVolume(_musicVolume);
+        await _musicPlayer!.play(AssetSource('audio/music/hypno_bg.mp3'));
+      } catch (_) {
+        try {
+          await _musicPlayer?.dispose();
+        } catch (_) {}
+        _musicPlayer = null;
+      }
+    }
+
+    if (_voiceEnabled) {
+      try {
+        _tts = FlutterTts();
+        try {
+          await _tts!.setLanguage('ru-RU');
+        } catch (_) {
+          try {
+            await _tts!.setLanguage('ru');
+          } catch (_) {}
+        }
+        await _tts!.setSpeechRate(_voiceRate);
+        await _tts!.setPitch(_voicePitch);
+        await _tts!.setVolume(1.0);
+      } catch (_) {
+        _tts = null;
+      }
+    }
+  }
+
+  Future<void> _stopAudio() async {
+    if (!_audioStarted) return;
+    _audioStarted = false;
+    try {
+      await _musicPlayer?.stop();
+    } catch (_) {}
+    try {
+      await _musicPlayer?.dispose();
+    } catch (_) {}
+    _musicPlayer = null;
+    try {
+      await _tts?.stop();
+    } catch (_) {}
+    _tts = null;
+    _speaking = false;
+  }
+
+  Future<void> _speakWord(String text) async {
+    if (_tts == null || !_voiceEnabled) return;
+    if (_speaking) return;
+    _speaking = true;
+    try {
+      await _tts!.speak(text);
+    } catch (_) {
+    } finally {
+      Future.delayed(const Duration(milliseconds: 800), () {
+        _speaking = false;
+      });
+    }
+  }
+
   Future<void> _reload() async {
     final prefs = await SharedPreferences.getInstance();
     final all = await DatabaseHelper.instance.getTasks();
@@ -167,6 +253,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       _startTicker();
       _applyOrientation();
       _enterImmersive();
+      _startAudio();
       if (_elapsedSec >= _totalSec && !_completing) {
         Future.microtask(() => _complete());
       }
@@ -289,6 +376,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       ));
       await updateStreak();
       await checkAchievements();
+      await _stopAudio();
       await _exitImmersive();
       if (mounted) {
         showTopToast(
@@ -324,6 +412,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       reason: 'hypno_stop',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
+    await _stopAudio();
     await _exitImmersive();
     if (mounted) {
       showTopToast(
@@ -384,6 +473,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       setState(() => _words.remove(w));
       controller.dispose();
     });
+    _speakWord(text);
   }
 
   Future<void> _enterImmersive() async {
@@ -418,6 +508,7 @@ class _HypnoScreenState extends State<HypnoScreen>
   void dispose() {
     _ticker?.cancel();
     _loopController.dispose();
+    _stopAudio();
     for (final w in List<_HypnoWord>.from(_words)) {
       try {
         w.controller.dispose();
