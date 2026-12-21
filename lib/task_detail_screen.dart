@@ -216,10 +216,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
           : ChallengEngine.defaultDisabledPlaces();
       final allowBody = prefs.getBool('challeng_body_inscription') ?? true;
       final allowFace = prefs.getBool('challeng_face') ?? false;
+      final inventory = await DatabaseHelper.instance.getItems();
       final cond = ChallengEngine.generate(
         disabledPlaces: disabledPlaces,
         allowBodyInscription: allowBody,
         allowFace: allowFace,
+        inventory: inventory,
       );
       if (cond == null) return;
       final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -512,7 +514,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (wasChallenge) {
         final condData = _task.checkConditionData;
         final extreme = condData?['extreme'] == true;
-        final bodyInscription = condData?['inscription_on'] == 'body';
+        final on = condData?['inscription_on']?.toString();
+        final bodyInscription = on == 'body' || on == 'ass';
         final rerollsLeft = _task.checkRerollsLeft ?? ChallengEngine.maxRerolls;
         final rerollsUsed = ChallengEngine.maxRerolls - rerollsLeft;
         final deadline = _task.checkDeadline;
@@ -599,10 +602,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         : ChallengEngine.defaultDisabledPlaces();
     final allowBody = prefs.getBool('challeng_body_inscription') ?? true;
     final allowFace = prefs.getBool('challeng_face') ?? false;
+    final inventory = await DatabaseHelper.instance.getItems();
     final cond = ChallengEngine.generate(
       disabledPlaces: disabledPlaces,
       allowBodyInscription: allowBody,
       allowFace: allowFace,
+      inventory: inventory,
     );
     if (cond == null) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
@@ -826,7 +831,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _task.checkConditionText,
+                        ChallengEngine.describe(_task.checkCondition),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 14,
@@ -1240,6 +1245,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
   bool _hypnoEnabled = false;
   String _hypnoCategory = 'general';
   String _hypnoCustom = '';
+  bool _hypnoHasCustom = false;
   final List<_PacerWord> _words = [];
   final math.Random _rng = math.Random();
 
@@ -1303,17 +1309,24 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
     final prefs = await SharedPreferences.getInstance();
     final enabled = prefs.getBool('hypno_enabled') ?? false;
     final cat = prefs.getString('hypno_category') ?? 'general';
+    final hasKey = prefs.containsKey('hypno_custom');
 
     String custom = '';
-    try {
-      final v = prefs.get('hypno_custom');
-      if (v is List) {
-        custom = v.map((e) => e.toString()).join('\n');
-      } else if (v is String) {
-        custom = v;
+    if (hasKey) {
+      try {
+        final v = prefs.get('hypno_custom');
+        if (v is List) {
+          custom = v.map((e) => e.toString()).join('\n');
+        } else if (v is String) {
+          custom = v;
+        }
+      } catch (_) {
+        try {
+          custom = prefs.getString('hypno_custom') ?? '';
+        } catch (_) {
+          custom = '';
+        }
       }
-    } catch (_) {
-      custom = '';
     }
 
     if (!mounted) return;
@@ -1321,6 +1334,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
       _hypnoEnabled = enabled;
       _hypnoCategory = cat;
       _hypnoCustom = custom;
+      _hypnoHasCustom = hasKey;
     });
   }
 
@@ -1330,7 +1344,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
-    if (customWords.isNotEmpty) return customWords;
+    if (_hypnoHasCustom) return customWords;
     return _defaultWords[_hypnoCategory] ?? _defaultWords['general']!;
   }
 
