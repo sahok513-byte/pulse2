@@ -23,6 +23,9 @@ class TaskItem {
   final String? lastCheckPhoto;
   final int? checkIntervalSec;
   final int? missedChecks;
+  final String? checkCondition;
+  final int? checkDeadline;
+  final int? checkRerollsLeft;
 
   TaskItem({
     this.id,
@@ -48,22 +51,37 @@ class TaskItem {
     this.lastCheckAt,
     this.lastCheckPhoto,
     this.checkIntervalSec,
-    this.missedChecks,
+    this.missedChecks = 0,
+    this.checkCondition,
+    this.checkDeadline,
+    this.checkRerollsLeft = 3,
   });
+
+  static const Set<String> _rhythmic = {
+    'dildo_anal',
+    'dildo_oral',
+    'vibrator',
+    'vibrating_plug',
+    'prostate_massager',
+    'masturbator',
+  };
 
   bool get isDone => status == 'done';
   bool get isFailed => status == 'stopped';
   bool get isActive =>
       status == 'active' || status == 'paused' || status == 'planned';
-  bool get needsCheck => isActive && (checkIntervalSec ?? 0) > 0;
-  bool get checkOverdue =>
-      status == 'active' &&
-      (checkIntervalSec ?? 0) > 0 &&
-      DateTime.now().millisecondsSinceEpoch -
-              (lastCheckAt ?? startedAt ?? DateTime.now().millisecondsSinceEpoch) >
-          (checkIntervalSec! * 1000);
   bool get isTimed =>
       durationSec != null && durationSec! > 0 && startedAt != null;
+  bool get isBeltOrBg => category == 'chastity' || slot == 'background';
+  bool get needsCheck => isActive && isBeltOrBg;
+
+  int? get effectiveBpm {
+    if (isBeltOrBg) return null;
+    if (!_rhythmic.contains(category)) return null;
+    if (bpm == null || bpm! <= 0) return null;
+    final scaled = (bpm! * 1.5).round();
+    return scaled > 120 ? 120 : scaled;
+  }
 
   Duration get elapsed {
     if (!isTimed) return Duration.zero;
@@ -80,59 +98,76 @@ class TaskItem {
     return left.isNegative ? Duration.zero : left;
   }
 
+  bool get checkOverdue {
+    if (!isBeltOrBg || status != 'active') return false;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (checkDeadline != null) return now > checkDeadline!;
+    final interval = checkIntervalSec;
+    if (interval == null || interval <= 0) return false;
+    final base = lastCheckAt ?? startedAt;
+    if (base == null) return false;
+    return now > base + interval * 1000;
+  }
+
   Map<String, dynamic> toMap() => {
-    'id': id,
-    'title': title,
-    'subtitle': subtitle,
-    'zone': zone,
-    'slot': slot,
-    'status': status,
-    'reward': reward,
-    'penalty': penalty,
-    'intensity': intensity,
-    'item_id': itemId,
-    'duration_sec': durationSec,
-    'started_at': startedAt,
-    'paused_total_sec': pausedTotalSec,
-    'paused_at': pausedAt,
-    'bpm': bpm,
-    'finisher_text': finisherText,
-    'kind': kind,
-    'hint': hint,
-    'category': category,
-    'created_at': createdAt,
-    'last_check_at': lastCheckAt,
-    'last_check_photo': lastCheckPhoto,
-    'check_interval_sec': checkIntervalSec,
-    'missed_checks': missedChecks,
-  };
+        'id': id,
+        'title': title,
+        'subtitle': subtitle,
+        'zone': zone,
+        'slot': slot,
+        'status': status,
+        'reward': reward,
+        'penalty': penalty,
+        'intensity': intensity,
+        'item_id': itemId,
+        'duration_sec': durationSec,
+        'started_at': startedAt,
+        'paused_total_sec': pausedTotalSec,
+        'paused_at': pausedAt,
+        'bpm': effectiveBpm,
+        'finisher_text': finisherText,
+        'kind': kind,
+        'hint': hint,
+        'category': category,
+        'created_at': createdAt,
+        'last_check_at': lastCheckAt,
+        'last_check_photo': lastCheckPhoto,
+        'check_interval_sec': checkIntervalSec,
+        'missed_checks': missedChecks,
+        'check_condition': checkCondition,
+        'check_deadline': checkDeadline,
+        'check_rerolls_left': checkRerollsLeft,
+      };
 
   factory TaskItem.fromMap(Map<String, dynamic> m) => TaskItem(
-    id: m['id'],
-    title: m['title'],
-    subtitle: m['subtitle'],
-    zone: m['zone'],
-    slot: m['slot'] ?? 'habit',
-    status: m['status'],
-    reward: m['reward'],
-    penalty: m['penalty'],
-    intensity: m['intensity'] ?? 1,
-    itemId: m['item_id'],
-    durationSec: m['duration_sec'],
-    startedAt: m['started_at'],
-    pausedTotalSec: m['paused_total_sec'] ?? 0,
-    pausedAt: m['paused_at'],
-    bpm: m['bpm'],
-    finisherText: m['finisher_text'],
-    kind: m['kind'] ?? 'normal',
-    hint: m['hint'],
-    category: m['category'] ?? '',
-    createdAt: m['created_at'],
-    lastCheckAt: m['last_check_at'] ?? null,
-    lastCheckPhoto: m['last_check_photo'] ?? null,
-    checkIntervalSec: m['check_interval_sec'] ?? null,
-    missedChecks: m['missed_checks'] ?? null,
-  );
+        id: m['id'],
+        title: m['title'],
+        subtitle: m['subtitle'],
+        zone: m['zone'],
+        slot: m['slot'] ?? 'habit',
+        status: m['status'],
+        reward: m['reward'],
+        penalty: m['penalty'],
+        intensity: m['intensity'] ?? 1,
+        itemId: m['item_id'],
+        durationSec: m['duration_sec'],
+        startedAt: m['started_at'],
+        pausedTotalSec: m['paused_total_sec'] ?? 0,
+        pausedAt: m['paused_at'],
+        bpm: m['bpm'],
+        finisherText: m['finisher_text'],
+        kind: m['kind'] ?? 'normal',
+        hint: m['hint'],
+        category: m['category'] ?? '',
+        createdAt: m['created_at'],
+        lastCheckAt: m['last_check_at'],
+        lastCheckPhoto: m['last_check_photo'],
+        checkIntervalSec: m['check_interval_sec'],
+        missedChecks: m['missed_checks'] ?? 0,
+        checkCondition: m['check_condition'],
+        checkDeadline: m['check_deadline'],
+        checkRerollsLeft: m['check_rerolls_left'] ?? 3,
+      );
 }
 
 class InventoryItem {
@@ -159,16 +194,16 @@ class InventoryItem {
   });
 
   Map<String, dynamic> toMap() => {
-    'id': id,
-    'name': name,
-    'category': category,
-    'subtype': subtype,
-    'zone': zone,
-    'slot': slot,
-    'is_18plus': is18Plus ? 1 : 0,
-    'photo_path': photoPath,
-    'attrs_json': _encodeAttrs(),
-  };
+        'id': id,
+        'name': name,
+        'category': category,
+        'subtype': subtype,
+        'zone': zone,
+        'slot': slot,
+        'is_18plus': is18Plus ? 1 : 0,
+        'photo_path': photoPath,
+        'attrs_json': _encodeAttrs(),
+      };
 
   String _encodeAttrs() {
     try {
@@ -215,18 +250,18 @@ class ScheduleShift {
   });
 
   Map<String, dynamic> toMap() => {
-    'date': date,
-    'shift_start': shiftStart,
-    'shift_end': shiftEnd,
-    'is_day_off': isDayOff ? 1 : 0,
-  };
+        'date': date,
+        'shift_start': shiftStart,
+        'shift_end': shiftEnd,
+        'is_day_off': isDayOff ? 1 : 0,
+      };
 
   factory ScheduleShift.fromMap(Map<String, dynamic> m) => ScheduleShift(
-    date: m['date'],
-    shiftStart: m['shift_start'],
-    shiftEnd: m['shift_end'],
-    isDayOff: m['is_day_off'] == 1,
-  );
+        date: m['date'],
+        shiftStart: m['shift_start'],
+        shiftEnd: m['shift_end'],
+        isDayOff: m['is_day_off'] == 1,
+      );
 }
 
 class PointsLog {
@@ -245,20 +280,20 @@ class PointsLog {
   });
 
   Map<String, dynamic> toMap() => {
-    'id': id,
-    'task_id': taskId,
-    'delta': delta,
-    'reason': reason,
-    'timestamp': timestamp,
-  };
+        'id': id,
+        'task_id': taskId,
+        'delta': delta,
+        'reason': reason,
+        'timestamp': timestamp,
+      };
 
   factory PointsLog.fromMap(Map<String, dynamic> m) => PointsLog(
-    id: m['id'],
-    taskId: m['task_id'],
-    delta: m['delta'],
-    reason: m['reason'],
-    timestamp: m['timestamp'],
-  );
+        id: m['id'],
+        taskId: m['task_id'],
+        delta: m['delta'],
+        reason: m['reason'],
+        timestamp: m['timestamp'],
+      );
 }
 
 class DiaryNote {
@@ -270,9 +305,9 @@ class DiaryNote {
   Map<String, dynamic> toMap() => {'date': date, 'text': text};
 
   factory DiaryNote.fromMap(Map<String, dynamic> m) => DiaryNote(
-    date: m['date'],
-    text: m['text'] ?? '',
-  );
+        date: m['date'],
+        text: m['text'] ?? '',
+      );
 }
 
 class Achievement {
@@ -284,7 +319,7 @@ class Achievement {
   Map<String, dynamic> toMap() => {'key': key, 'unlocked_at': unlockedAt};
 
   factory Achievement.fromMap(Map<String, dynamic> m) => Achievement(
-    key: m['key'],
-    unlockedAt: m['unlocked_at'],
-  );
+        key: m['key'],
+        unlockedAt: m['unlocked_at'],
+      );
 }
