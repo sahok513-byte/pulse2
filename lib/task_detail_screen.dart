@@ -1303,11 +1303,19 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
     final prefs = await SharedPreferences.getInstance();
     final enabled = prefs.getBool('hypno_enabled') ?? false;
     final cat = prefs.getString('hypno_category') ?? 'general';
-    String custom = prefs.getString('hypno_custom') ?? '';
-    if (custom.isEmpty) {
-      final list = prefs.getStringList('hypno_custom');
-      if (list != null) custom = list.join('\n');
+
+    String custom = '';
+    try {
+      final v = prefs.get('hypno_custom');
+      if (v is List) {
+        custom = v.map((e) => e.toString()).join('\n');
+      } else if (v is String) {
+        custom = v;
+      }
+    } catch (_) {
+      custom = '';
     }
+
     if (!mounted) return;
     setState(() {
       _hypnoEnabled = enabled;
