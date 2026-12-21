@@ -8,6 +8,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_widget/home_widget.dart';
 import 'database.dart';
+import 'duration_format.dart';
 import 'models.dart';
 import 'generator.dart';
 import 'inventory_screen.dart';
@@ -18,7 +19,6 @@ import 'rewards_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
-import 'duration_format.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -219,49 +219,22 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Future<void> _ensureDailyTasks(
-      SharedPreferences prefs, String level, Map<String, bool> disabled) async {
+    SharedPreferences prefs,
+    String level,
+    Map<String, bool> disabled,
+  ) async {
     if (!(prefs.getBool('daily_enabled') ?? true)) return;
     final now = DateTime.now();
     final todayStr =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-    if (prefs.getString('daily_skip') == todayStr) return;
     final lastDaily = prefs.getString('daily_date');
     if (lastDaily == todayStr) return;
     final dailies =
-    _generator.generateDailyTasks(level: level, disabledCategories: disabled);
+        _generator.generateDailyTasks(level: level, disabledCategories: disabled);
     for (final d in dailies) {
       await DatabaseHelper.instance.addTask(d);
     }
     await prefs.setString('daily_date', todayStr);
-  }
-
-  List<TaskItem> _deduplicateTodayDailies(List<TaskItem> tasks) {
-    final now = DateTime.now();
-    final result = <TaskItem>[];
-    final latestDailyByCategory = <String, TaskItem>{};
-
-    for (final task in tasks) {
-      if (task.kind != 'daily') {
-        result.add(task);
-        continue;
-      }
-      final timestamp = task.createdAt ?? task.startedAt;
-      if (timestamp != null) {
-        final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-        if (date.year == now.year && date.month == now.month && date.day == now.day) {
-          final category = task.category;
-          final previous = latestDailyByCategory[category];
-          if (previous == null || (task.id ?? 0) >= (previous.id ?? 0)) {
-            latestDailyByCategory[category] = task;
-          }
-          continue;
-        }
-      }
-      result.add(task);
-    }
-
-    result.addAll(latestDailyByCategory.values);
-    return result;
   }
 
   void _scheduleMidnight() {
@@ -276,14 +249,6 @@ class _TodayScreenState extends State<TodayScreen> {
   Future<void> _loadAll() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final extraSlotUntil = prefs.getInt('extra_slot_until') ?? 0;
-      if (extraSlotUntil > 0 &&
-          extraSlotUntil <= DateTime.now().millisecondsSinceEpoch) {
-        final baseMaxTasks = prefs.getInt('base_max_tasks') ?? 5;
-        await prefs.setInt('max_tasks', baseMaxTasks);
-        await prefs.remove('extra_slot_until');
-      }
-
       final disabled = <String, bool>{};
       final disabledList = prefs.getStringList('disabled_task_types');
       if (disabledList != null) {
@@ -302,42 +267,50 @@ class _TodayScreenState extends State<TodayScreen> {
       final now = DateTime.now();
       final startOfToday = DateTime(now.year, now.month, now.day);
       final failRes = await DatabaseHelper.instance.failOverdue(
-          startOfToday.millisecondsSinceEpoch, now.millisecondsSinceEpoch);
+        startOfToday.millisecondsSinceEpoch,
+        now.millisecondsSinceEpoch,
+      );
       final failed = failRes['failed'] ?? 0;
       final autoDone = failRes['autoDone'] ?? 0;
 
       final level = prefs.getString('task_preset') ??
           prefs.getString('active_preset') ??
           'custom';
-      final todayStr =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       await _ensureDailyTasks(prefs, level, disabled);
-      if (prefs.getString('daily_skip') == todayStr) {
-        for (final task in await DatabaseHelper.instance.getTasks()) {
-          if (task.kind == 'daily' &&
-              task.status == 'planned' &&
-              (task.createdAt != null)) {
-            final date = DateTime.fromMillisecondsSinceEpoch(task.createdAt!);
-            if (date.year == now.year &&
-                date.month == now.month &&
-                date.day == now.day) {
-              await DatabaseHelper.instance.updateTaskStatus(task.id!, 'done');
-            }
-          }
+
+      List<TaskItem> tasks = await DatabaseHelper.instance.getTasks();
+      final intervalMin = prefs.getInt('check_interval_min') ?? 1440;
+      final intervalSec = intervalMin * 60;
+      bool beltUpdated = false;
+      for (final t in tasks) {
+        if (t.isBeltOrBg &&
+            (t.status == 'active' || t.status == 'paused') &&
+            t.checkIntervalSec == null &&
+            t.id != null) {
+          final base = t.startedAt ?? now.millisecondsSinceEpoch;
+          await DatabaseHelper.instance.updateTask(t.id!, {
+            'check_interval_sec': intervalSec,
+            'last_check_at': base,
+            'check_deadline': base + intervalSec * 1000,
+            'check_condition': 'Подтверди, что пояс на тебе',
+            'check_rerolls_left': 3,
+          });
+          beltUpdated = true;
         }
       }
+      if (beltUpdated) {
+        tasks = await DatabaseHelper.instance.getTasks();
+      }
 
-      final tasks = _deduplicateTodayDailies(
-        await DatabaseHelper.instance.getTasks(),
-      );
       final inventory = await DatabaseHelper.instance.getItems();
       final points = await DatabaseHelper.instance.getPoints();
       final streak = prefs.getInt('streak_count') ?? 0;
 
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final shifts = await DatabaseHelper.instance.getSchedule();
-
       final todayShift = shifts.firstWhere(
-            (s) => s.date == todayStr,
+        (s) => s.date == todayStr,
         orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
       );
 
@@ -349,8 +322,7 @@ class _TodayScreenState extends State<TodayScreen> {
           todayShift.shiftEnd != null) {
         final startParts = todayShift.shiftStart!.split(':');
         final endParts = todayShift.shiftEnd!.split(':');
-        final startMin =
-            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         final endMin = int.parse(endParts[0]) * 60 + int.parse(endParts[1]);
         final nowMin = now.hour * 60 + now.minute;
         if (endMin >= startMin) {
@@ -364,7 +336,7 @@ class _TodayScreenState extends State<TodayScreen> {
       final tomorrowStr =
           '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
       final tomorrowShift = shifts.firstWhere(
-            (s) => s.date == tomorrowStr,
+        (s) => s.date == tomorrowStr,
         orElse: () => ScheduleShift(date: tomorrowStr, isDayOff: true),
       );
 
@@ -376,13 +348,12 @@ class _TodayScreenState extends State<TodayScreen> {
         final sleepHours = prefs.getInt('sleep_hours') ?? 8;
         final prepMin = prefs.getInt('prep_minutes') ?? 60;
         final startParts = tomorrowShift.shiftStart!.split(':');
-        final startMin =
-            int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
+        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
         var wake = startMin - prepMin;
         if (wake < 0) wake += 1440;
         var sleepMin = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
         sleepTime =
-        '${(sleepMin ~/ 60).toString().padLeft(2, '0')}:${(sleepMin % 60).toString().padLeft(2, '0')}';
+            '${(sleepMin ~/ 60).toString().padLeft(2, '0')}:${(sleepMin % 60).toString().padLeft(2, '0')}';
       }
 
       await HomeWidget.saveWidgetData<String>('next_shift', nextShift);
@@ -392,7 +363,6 @@ class _TodayScreenState extends State<TodayScreen> {
       if (prefs.getBool('notif_enabled') ?? true) {
         await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
       }
-      await scheduleRandomPings();
 
       if (mounted) {
         setState(() {
@@ -430,18 +400,12 @@ class _TodayScreenState extends State<TodayScreen> {
           _error = e.toString();
           _isLoading = false;
         });
-        showTopToast(
-          context,
-          'Ошибка загрузки: ${e.toString()}',
-          icon: Icons.error_outline,
-        );
       }
     }
   }
 
   Future<void> _generateNewTask() async {
     final prefs = await SharedPreferences.getInstance();
-
     final freedomUntil = prefs.getInt('freedom_until') ?? 0;
     if (freedomUntil > DateTime.now().millisecondsSinceEpoch) {
       if (!mounted) return;
@@ -520,8 +484,10 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   void _openTaskDetail(TaskItem task) async {
-    await Navigator.push(context,
-        MaterialPageRoute(builder: (_) => TaskDetailScreen(task: task)));
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => TaskDetailScreen(task: task)),
+    );
     _loadAll();
   }
 
@@ -558,265 +524,285 @@ class _TodayScreenState extends State<TodayScreen> {
     }
   }
 
+  bool _isToday(int? ts) {
+    if (ts == null) return false;
+    final now = DateTime.now();
+    final d = DateTime.fromMillisecondsSinceEpoch(ts);
+    return d.year == now.year && d.month == now.month && d.day == now.day;
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final timeStr = DateFormat('HH:mm').format(now);
     final dateStr = DateFormat('EEEE, d MMMM', 'ru').format(now);
 
+    final dailyActiveRaw = _tasks
+        .where((t) =>
+            t.kind == 'daily' &&
+            (t.status == 'planned' ||
+                t.status == 'active' ||
+                t.status == 'paused'))
+        .toList();
+    final Map<String, TaskItem> dailyByCat = {};
+    for (final t in dailyActiveRaw) {
+      dailyByCat[t.category] = t;
+    }
+    final dailyActive = dailyByCat.values.toList();
+
+    final active = _tasks
+        .where((t) =>
+            (t.status == 'active' || t.status == 'paused') &&
+            t.kind != 'daily')
+        .toList();
+    final planned = _tasks
+        .where((t) => t.status == 'planned' && t.kind != 'daily')
+        .toList();
+    final doneToday = _tasks
+        .where((t) =>
+            t.status == 'done' &&
+            (_isToday(t.createdAt) || _isToday(t.startedAt)))
+        .toList();
+    final failedToday = _tasks
+        .where((t) =>
+            t.status == 'stopped' &&
+            (_isToday(t.createdAt) || _isToday(t.startedAt)))
+        .toList();
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: _error == null
           ? FloatingActionButton(
-        onPressed: _generateNewTask,
-        backgroundColor: const Color(0xFF9D4EDD),
-        foregroundColor: Colors.white,
-        child: const Icon(Icons.casino),
-      )
+              onPressed: _generateNewTask,
+              backgroundColor: const Color(0xFF9D4EDD),
+              foregroundColor: Colors.white,
+              child: const Icon(Icons.casino),
+            )
           : null,
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-        onRefresh: _loadAll,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 130),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (_error != null)
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 15),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.red),
-                  ),
-                  child: Text(
-                    'Ошибка загрузки: $_error',
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Сегодня',
-                      style: TextStyle(
-                          fontSize: 28, fontWeight: FontWeight.bold)),
-                  Flexible(
+          : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
                     child: Text(
-                      dateStr,
-                      textAlign: TextAlign.right,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontSize: 14, color: Colors.grey),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 15),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16161A),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(timeStr,
-                            style: const TextStyle(
-                                fontSize: 36,
-                                fontWeight: FontWeight.w300,
-                                letterSpacing: 1.5)),
-                        Text(
-                          _isWorkMode
-                              ? 'На работе'
-                              : 'Свободное время',
-                          style: TextStyle(
-                            color: _isWorkMode
-                                ? Colors.orangeAccent
-                                : Colors.grey,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(_nextShiftText,
-                            style: const TextStyle(
-                                color: Colors.grey, fontSize: 13)),
-                        const SizedBox(height: 4),
-                        Text(_sleepTimeText,
-                            style: const TextStyle(
-                                color: Color(0xFFC77DFF),
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold)),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 20),
-
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 1.6,
-                children: [
-                  _buildStatCube(Icons.star, '$_totalPoints', 'Баллы',
-                      const Color(0xFFC77DFF)),
-                  _buildStatCube(
-                      Icons.local_fire_department,
-                      '$_streak',
-                      'Стрик',
-                      const Color(0xFFFF7A59)),
-                  _buildStatCube(
-                      Icons.layers,
-                      '${_tasks.where((t) => (t.status == 'planned' || t.status == 'active') && t.kind != 'daily').length}/$_maxConcurrent',
-                      'Активно',
-                      const Color(0xFF9D4EDD)),
-                  _buildStatCube(
-                      Icons.inventory,
-                      '${_inventory.length}',
-                      'Предметов',
-                      const Color(0xFFC77DFF)),
-                ],
-              ),
-              const SizedBox(height: 25),
-              if (_tasks.any((t) =>
-              t.kind == 'daily' &&
-                  (t.status == 'planned' ||
-                      t.status == 'active' ||
-                      t.status == 'paused'))) ...[
-                const Text('Ежедневные',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                ..._tasks
-                    .where((t) =>
-                t.kind == 'daily' &&
-                    (t.status == 'planned' ||
-                        t.status == 'active' ||
-                        t.status == 'paused'))
-                    .map((t) => _buildTaskCard(t)),
-                const SizedBox(height: 20),
-              ],
-              if (_tasks.any((t) =>
-              (t.status == 'active' || t.status == 'paused') &&
-                  t.kind != 'daily')) ...[
-                const Text('В процессе',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                ..._tasks
-                    .where((t) =>
-                (t.status == 'active' ||
-                    t.status == 'paused') &&
-                    t.kind != 'daily')
-                    .map((t) => _buildTaskCard(t)),
-                const SizedBox(height: 20),
-              ],
-              if (_tasks.any((t) =>
-              t.status == 'planned' && t.kind != 'daily')) ...[
-                const Text('Запланировано',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                ..._tasks
-                    .where((t) =>
-                t.status == 'planned' && t.kind != 'daily')
-                    .map((t) => _buildTaskCard(t)),
-                const SizedBox(height: 20),
-              ],
-              if (_tasks.any((t) {
-                if (t.status != 'done') return false;
-                final timestamp = t.createdAt ?? t.startedAt;
-                if (timestamp == null) return false;
-                final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-                final now = DateTime.now();
-                return date.year == now.year &&
-                    date.month == now.month &&
-                    date.day == now.day;
-              })) ...[
-                const Text('Выполнено',
-                    style: TextStyle(
-                        fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                ..._tasks
-                    .where((t) {
-                      if (t.status != 'done') return false;
-                      final timestamp = t.createdAt ?? t.startedAt;
-                      if (timestamp == null) return false;
-                      final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-                      final now = DateTime.now();
-                      return date.year == now.year &&
-                          date.month == now.month &&
-                          date.day == now.day;
-                    })
-                    .map((t) => _buildTaskCard(t)),
-                const SizedBox(height: 20),
-              ],
-              if (_tasks.any((t) {
-                if (t.status != 'stopped') return false;
-                final timestamp = t.createdAt ?? t.startedAt;
-                if (timestamp == null) return false;
-                final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-                final now = DateTime.now();
-                return date.year == now.year &&
-                    date.month == now.month &&
-                    date.day == now.day;
-              })) ...[
-                const Text('Провалено',
-                    style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.redAccent)),
-                const SizedBox(height: 10),
-                ..._tasks
-                    .where((t) {
-                      if (t.status != 'stopped') return false;
-                      final timestamp = t.createdAt ?? t.startedAt;
-                      if (timestamp == null) return false;
-                      final date = DateTime.fromMillisecondsSinceEpoch(timestamp);
-                      final now = DateTime.now();
-                      return date.year == now.year &&
-                          date.month == now.month &&
-                          date.day == now.day;
-                    })
-                    .map((t) => _buildTaskCard(t)),
-              ],
-              if (_tasks.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Center(
-                    child: Text(
-                      'Пусто. Нажми на кубик, чтобы сгенерировать задание.',
-                      style: TextStyle(color: Colors.grey),
+                      'Ошибка загрузки:\n$_error',
+                      style: const TextStyle(color: Colors.red, fontSize: 16),
                       textAlign: TextAlign.center,
                     ),
                   ),
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadAll,
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 130),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Сегодня',
+                              style: TextStyle(
+                                fontSize: 28,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            Flexible(
+                              child: Text(
+                                dateStr,
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 15),
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF16161A),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    timeStr,
+                                    style: const TextStyle(
+                                      fontSize: 36,
+                                      fontWeight: FontWeight.w300,
+                                      letterSpacing: 1.5,
+                                    ),
+                                  ),
+                                  Text(
+                                    _isWorkMode
+                                        ? 'На работе'
+                                        : 'Свободное время',
+                                    style: TextStyle(
+                                      color: _isWorkMode
+                                          ? Colors.orangeAccent
+                                          : Colors.grey,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    _nextShiftText,
+                                    style: const TextStyle(
+                                      color: Colors.grey,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _sleepTimeText,
+                                    style: const TextStyle(
+                                      color: Color(0xFFC77DFF),
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        GridView.count(
+                          crossAxisCount: 2,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          childAspectRatio: 1.6,
+                          children: [
+                            _buildStatCube(
+                              Icons.star,
+                              '$_totalPoints',
+                              'Баллы',
+                              const Color(0xFFC77DFF),
+                            ),
+                            _buildStatCube(
+                              Icons.local_fire_department,
+                              '$_streak',
+                              'Стрик',
+                              const Color(0xFFFF7A59),
+                            ),
+                            _buildStatCube(
+                              Icons.layers,
+                              '${active.length + planned.length}/$_maxConcurrent',
+                              'Активно',
+                              const Color(0xFF9D4EDD),
+                            ),
+                            _buildStatCube(
+                              Icons.inventory,
+                              '${_inventory.length}',
+                              'Предметов',
+                              const Color(0xFFC77DFF),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 25),
+                        if (dailyActive.isNotEmpty) ...[
+                          const Text(
+                            'Ежедневные',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...dailyActive.map((t) => _buildTaskCard(t)),
+                          const SizedBox(height: 20),
+                        ],
+                        if (active.isNotEmpty) ...[
+                          const Text(
+                            'В процессе',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...active.map((t) => _buildTaskCard(t)),
+                          const SizedBox(height: 20),
+                        ],
+                        if (planned.isNotEmpty) ...[
+                          const Text(
+                            'Запланировано',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...planned.map((t) => _buildTaskCard(t)),
+                          const SizedBox(height: 20),
+                        ],
+                        if (doneToday.isNotEmpty) ...[
+                          const Text(
+                            'Выполнено',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...doneToday.map((t) => _buildTaskCard(t)),
+                          const SizedBox(height: 20),
+                        ],
+                        if (failedToday.isNotEmpty) ...[
+                          const Text(
+                            'Провалено',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.redAccent,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          ...failedToday.map((t) => _buildTaskCard(t)),
+                        ],
+                        if (_tasks.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(40),
+                            child: Center(
+                              child: Text(
+                                'Пусто. Нажми на кубик, чтобы сгенерировать задание.',
+                                style: TextStyle(color: Colors.grey),
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          ),
+                        const SizedBox(height: 40),
+                      ],
+                    ),
+                  ),
                 ),
-              const SizedBox(height: 40),
-            ],
-          ),
-        ),
-      ),
     );
   }
 
-  Widget _buildStatCube(IconData icon, String value, String label, Color color) {
+  Widget _buildStatCube(
+    IconData icon,
+    String value,
+    String label,
+    Color color,
+  ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -836,16 +822,22 @@ class _TodayScreenState extends State<TodayScreen> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(value,
-                      style: const TextStyle(
-                          fontSize: 22, fontWeight: FontWeight.bold)),
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
-                child: Text(label,
-                    style: const TextStyle(fontSize: 13, color: Colors.grey)),
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: 13, color: Colors.grey),
+                ),
               ),
             ],
           ),
@@ -855,11 +847,11 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _buildTaskTrailing(TaskItem task, bool isActive, bool isDone) {
-    if (task.status == 'stopped') {
-      return const Icon(Icons.cancel, color: Colors.redAccent, size: 28);
-    }
     if (isDone) {
       return const Icon(Icons.check_circle, color: Colors.green, size: 28);
+    }
+    if (task.isFailed) {
+      return const Icon(Icons.cancel, color: Colors.redAccent, size: 28);
     }
     if (isActive && task.isTimed) {
       final isPaused = task.status == 'paused';
@@ -904,11 +896,19 @@ class _TodayScreenState extends State<TodayScreen> {
     final isFailed = task.status == 'stopped';
 
     final linkedItem = _inventory.firstWhere(
-          (i) => i.id == task.itemId,
+      (i) => i.id == task.itemId,
       orElse: () => InventoryItem(name: '', category: '', zone: ''),
     );
     final hasPhoto =
         linkedItem.photoPath != null && File(linkedItem.photoPath!).existsSync();
+
+    final borderColor = isFailed
+        ? Colors.redAccent
+        : isActive
+            ? const Color(0xFF9D4EDD)
+            : isDone
+                ? Colors.green.withOpacity(0.3)
+                : null;
 
     return GestureDetector(
       onTap: () => _openTaskDetail(task),
@@ -918,27 +918,22 @@ class _TodayScreenState extends State<TodayScreen> {
         decoration: BoxDecoration(
           color: const Color(0xFF16161A),
           borderRadius: BorderRadius.circular(15),
-          border: isActive
-              ? Border.all(color: const Color(0xFF9D4EDD), width: 1.5)
-              : isDone
-              ? Border.all(color: Colors.green.withOpacity(0.3))
-              : isFailed
-              ? Border.all(color: Colors.redAccent, width: 1.5)
-              : null,
+          border: borderColor != null ? Border.all(color: borderColor, width: 1.5) : null,
         ),
         child: Row(
           children: [
             hasPhoto
                 ? Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                image: DecorationImage(
-                    image: FileImage(File(linkedItem.photoPath!)),
-                    fit: BoxFit.cover),
-              ),
-            )
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      image: DecorationImage(
+                        image: FileImage(File(linkedItem.photoPath!)),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  )
                 : getIconForSubtype(_taskIconKey(task, linkedItem), size: 44),
             const SizedBox(width: 12),
             Expanded(
@@ -955,36 +950,75 @@ class _TodayScreenState extends State<TodayScreen> {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(task.subtitle,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                  Text(
+                    task.subtitle,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                  if (task.isBeltOrBg && task.checkOverdue && task.status == 'active')
+                    const Padding(
+                      padding: EdgeInsets.only(top: 3),
+                      child: Text(
+                        'Требуется фото-отчёт',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.redAccent,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   if (task.finisherText != null)
-                    Text('→ ${task.finisherText}',
-                        style: const TextStyle(
-                            fontSize: 11, color: Color(0xFFC77DFF))),
+                    Text(
+                      '→ ${task.finisherText}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFFC77DFF),
+                      ),
+                    ),
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const Icon(Icons.add_circle_outline,
-                          size: 13, color: Colors.greenAccent),
+                      const Icon(
+                        Icons.add_circle_outline,
+                        size: 13,
+                        color: Colors.greenAccent,
+                      ),
                       const SizedBox(width: 3),
-                      Text('+${task.reward}',
-                          style: const TextStyle(
-                              color: Colors.greenAccent, fontSize: 11)),
+                      Text(
+                        '+${task.reward}',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontSize: 11,
+                        ),
+                      ),
                       const SizedBox(width: 10),
-                      const Icon(Icons.remove_circle_outline,
-                          size: 13, color: Colors.redAccent),
+                      const Icon(
+                        Icons.remove_circle_outline,
+                        size: 13,
+                        color: Colors.redAccent,
+                      ),
                       const SizedBox(width: 3),
-                      Text('−${task.penalty}',
-                          style: const TextStyle(
-                              color: Colors.redAccent, fontSize: 11)),
-                      if (task.bpm != null) ...[
+                      Text(
+                        '−${task.penalty}',
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 11,
+                        ),
+                      ),
+                      if (task.effectiveBpm != null) ...[
                         const SizedBox(width: 10),
-                        const Icon(Icons.flash_on,
-                            size: 13, color: Color(0xFF9D4EDD)),
+                        const Icon(
+                          Icons.flash_on,
+                          size: 13,
+                          color: Color(0xFF9D4EDD),
+                        ),
                         const SizedBox(width: 3),
-                        Text('${task.bpm}/мин',
-                            style: const TextStyle(
-                                color: Color(0xFF9D4EDD), fontSize: 11)),
+                        Text(
+                          '${task.effectiveBpm}/мин',
+                          style: const TextStyle(
+                            color: Color(0xFF9D4EDD),
+                            fontSize: 11,
+                          ),
+                        ),
                       ],
                     ],
                   ),
