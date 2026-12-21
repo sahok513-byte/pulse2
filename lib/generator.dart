@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'models.dart';
+import 'combo_engine.dart';
 
 /// Результат генерации: новая задача ИЛИ продление существующей.
 class GenResult {
@@ -8,8 +9,16 @@ class GenResult {
   final int addSec;
   final int addReward;
   final String? message;
-  const GenResult({this.newTask, this.extendTaskId,
-    this.addSec = 0, this.addReward = 0, this.message});
+  final ComboActionResult? combo;
+
+  const GenResult({
+    this.newTask,
+    this.extendTaskId,
+    this.addSec = 0,
+    this.addReward = 0,
+    this.message,
+    this.combo,
+  });
 }
 
 class TaskGenerator {
@@ -1019,19 +1028,36 @@ class TaskGenerator {
       bpm = tier == 3 ? _bpmMax : _bpmForTier(tier);
     }
 
-    return GenResult(
-      newTask: TaskItem(
-        title: title, subtitle: subtitle, zone: tpl['zone'] as String,
-        slot: tpl['slot'] as String, status: 'planned',
-        reward: reward, penalty: penalty,
-        intensity: intensityVal,
-        itemId: resultItem?.id, durationSec: durationSec,
-        bpm: bpm, finisherText: finisherText,
-        kind: 'normal',
-        hint: hint,
-        category: selected.category,
-      ),
+    final newTask = TaskItem(
+      title: title, subtitle: subtitle, zone: tpl['zone'] as String,
+      slot: tpl['slot'] as String, status: 'planned',
+      reward: reward, penalty: penalty,
+      intensity: intensityVal,
+      itemId: resultItem?.id, durationSec: durationSec,
+      bpm: bpm, finisherText: finisherText,
+      kind: 'normal',
+      hint: hint,
+      category: selected.category,
     );
+
+    final combo = ComboEngine.resolve(
+      candidateCategory: selected.category,
+      candidateDurationSec: durationSec ?? 0,
+      candidateReward: reward,
+      candidatePenalty: penalty,
+      candidateBpm: bpm,
+      activeTasks: activeTasks,
+    );
+
+    if (combo != null) {
+      return GenResult(
+        newTask: newTask,
+        combo: combo,
+        message: combo.message,
+      );
+    }
+
+    return GenResult(newTask: newTask);
   }
 
   // ---------- ПОДСКАЗКИ ПО УРОВНЯМ ----------
@@ -1286,6 +1312,11 @@ class _Candidate {
   final String category;
   final InventoryItem? item;
   final TaskItem? extendTarget; // если предмет занят — продлеваем это задание
-  _Candidate({required this.template, required this.category,
-    this.item, this.extendTarget});
+
+  _Candidate({
+    required this.template,
+    required this.category,
+    this.item,
+    this.extendTarget,
+  });
 }
