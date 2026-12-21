@@ -278,6 +278,20 @@ class DatabaseHelper {
       if (elapsed >= dur) {
         await db.update('tasks', {'status': 'done'},
             where: 'id = ?', whereArgs: [m['id']]);
+        if ((m['kind'] ?? '') == 'hypno') {
+          final ms = (m['hypno_members'] ?? '') as String;
+          if (ms.isNotEmpty) {
+            final ids = ms
+                .split(',')
+                .map((e) => int.tryParse(e.trim()))
+                .whereType<int>()
+                .toList();
+            for (final id in ids) {
+              await db.update('tasks', {'status': 'done'},
+                  where: 'id = ?', whereArgs: [id]);
+            }
+          }
+        }
         await db.insert('points_log', {
           'task_id': m['id'],
           'delta': m['reward'] as int,
