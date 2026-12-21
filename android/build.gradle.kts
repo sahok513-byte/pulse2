@@ -18,6 +18,15 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+subprojects {
+    if (name == "image_picker_android") {
+        tasks.configureEach {
+            if (name == "lintVitalAnalyzeRelease") {
+                enabled = false
+            }
+        }
+    }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
