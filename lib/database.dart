@@ -18,7 +18,7 @@ class DatabaseHelper {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
     return await openDatabase(path,
-        version: 12, onCreate: _createDB, onUpgrade: _onUpgrade);
+        version: 13, onCreate: _createDB, onUpgrade: _onUpgrade);
   }
 
   Future _createDB(Database db, int version) async {
@@ -46,7 +46,8 @@ class DatabaseHelper {
         check_interval_sec INTEGER, missed_checks INTEGER DEFAULT 0,
         check_condition TEXT, check_deadline INTEGER,
         check_rerolls_left INTEGER DEFAULT 3,
-        combo_key TEXT, combo_members TEXT, slot_cost INTEGER DEFAULT 1
+        combo_key TEXT, combo_members TEXT, slot_cost INTEGER DEFAULT 1,
+        hypno_members TEXT, hypno_duration_sec INTEGER
       )
     ''');
     await db.execute('''
@@ -146,6 +147,14 @@ class DatabaseHelper {
       } catch (_) {}
       try {
         await db.execute('ALTER TABLE tasks ADD COLUMN slot_cost INTEGER DEFAULT 1');
+      } catch (_) {}
+    }
+    if (oldVersion < 13) {
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN hypno_members TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN hypno_duration_sec INTEGER');
       } catch (_) {}
     }
   }
