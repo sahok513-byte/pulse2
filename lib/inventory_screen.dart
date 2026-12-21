@@ -521,7 +521,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ],
                           ),
                         ),
-                        ),
                       );
                     }).toList(),
                   ),
@@ -893,10 +892,6 @@ class _InventoryScreenState extends State<InventoryScreen> {
                         ],
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
           );
         },
       ),
@@ -1053,6 +1048,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                 ],
               ),
+            ),
             ),
           );
         },
