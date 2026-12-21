@@ -537,6 +537,14 @@ class _TodayScreenState extends State<TodayScreen> {
     final timeStr = DateFormat('HH:mm').format(now);
     final dateStr = DateFormat('EEEE, d MMMM', 'ru').format(now);
 
+    TaskItem? beltCheck;
+    for (final t in _tasks) {
+      if (t.isBeltOrBg && t.status == 'active' && t.checkOverdue) {
+        beltCheck = t;
+        break;
+      }
+    }
+
     final dailyActiveRaw = _tasks
         .where((t) =>
             t.kind == 'daily' &&
@@ -718,6 +726,79 @@ class _TodayScreenState extends State<TodayScreen> {
                           ],
                         ),
                         const SizedBox(height: 25),
+                        if (beltCheck != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF2A1A3A),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFC77DFF),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF9D4EDD)
+                                      .withOpacity(0.35),
+                                  blurRadius: 16,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Row(
+                                  children: [
+                                    Icon(
+                                      Icons.warning_amber_rounded,
+                                      color: Colors.amberAccent,
+                                      size: 22,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(
+                                      'Проверка пояса',
+                                      style: TextStyle(
+                                        color: Color(0xFFC77DFF),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  beltCheck.checkCondition ??
+                                      'Подтверди, что пояс на тебе',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton.icon(
+                                    onPressed: () => _openTaskDetail(beltCheck!),
+                                    icon: const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 16,
+                                      color: Color(0xFFC77DFF),
+                                    ),
+                                    label: const Text(
+                                      'Открыть',
+                                      style: TextStyle(
+                                        color: Color(0xFFC77DFF),
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
                         if (dailyActive.isNotEmpty) ...[
                           const Text(
                             'Ежедневные',
@@ -918,7 +999,9 @@ class _TodayScreenState extends State<TodayScreen> {
         decoration: BoxDecoration(
           color: const Color(0xFF16161A),
           borderRadius: BorderRadius.circular(15),
-          border: borderColor != null ? Border.all(color: borderColor, width: 1.5) : null,
+          border: borderColor != null
+              ? Border.all(color: borderColor, width: 1.5)
+              : null,
         ),
         child: Row(
           children: [
@@ -954,7 +1037,9 @@ class _TodayScreenState extends State<TodayScreen> {
                     task.subtitle,
                     style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
-                  if (task.isBeltOrBg && task.checkOverdue && task.status == 'active')
+                  if (task.isBeltOrBg &&
+                      task.checkOverdue &&
+                      task.status == 'active')
                     const Padding(
                       padding: EdgeInsets.only(top: 3),
                       child: Text(
