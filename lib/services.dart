@@ -8,7 +8,7 @@ import 'database.dart';
 import 'models.dart';
 
 final FlutterLocalNotificationsPlugin _notif =
-FlutterLocalNotificationsPlugin();
+    FlutterLocalNotificationsPlugin();
 
 Future<void> initNotifications() async {
   tzdata.initializeTimeZones();
@@ -45,8 +45,7 @@ Future<void> initNotifications() async {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
     );
-  } catch (_) {
-  }
+  } catch (_) {}
 }
 
 Future<void> scheduleDailyReminder(int hour) async {
@@ -58,7 +57,7 @@ Future<void> scheduleDailyReminder(int hour) async {
       if (!enabled) {
         final granted =
             await android.requestNotificationsPermission() ?? false;
-        if (!granted) return; // пользователь отказал — тихо выходим
+        if (!granted) return;
       }
     }
   } catch (_) {
@@ -104,7 +103,7 @@ Future<void> scheduleDailyReminder(int hour) async {
     ),
     androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     uiLocalNotificationDateInterpretation:
-    UILocalNotificationDateInterpretation.absoluteTime,
+        UILocalNotificationDateInterpretation.absoluteTime,
     matchDateTimeComponents: DateTimeComponents.time,
   );
 }
@@ -196,6 +195,54 @@ Future<void> cancelNotifications() async {
   await _notif.cancelAll();
 }
 
+/// Напоминание о фото-подтверждении ношения пояса (без текста задания).
+Future<void> scheduleBeltCheckReminder(TaskItem task) async {
+  if (task.id == null) return;
+  final id = 1000 + task.id!;
+  await _notif.cancel(id);
+
+  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  int? targetMs;
+  if (task.checkDeadline != null) {
+    targetMs = task.checkDeadline;
+  } else {
+    final interval = task.checkIntervalSec ?? 86400;
+    if (interval > 0) {
+      final base = task.lastCheckAt ?? task.startedAt ?? nowMs;
+      targetMs = base + interval * 1000;
+    }
+  }
+  if (targetMs == null) return;
+
+  final target = DateTime.fromMillisecondsSinceEpoch(targetMs);
+  if (!target.isAfter(DateTime.now())) return;
+
+  try {
+    await _notif.zonedSchedule(
+      id,
+      'Pulse',
+      'Пора подтвердить ношение',
+      tz.TZDateTime.from(target, tz.local),
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'pulse_belt',
+          'Проверка пояса',
+          channelDescription: 'Напоминание подтвердить ношение',
+          importance: Importance.high,
+          priority: Priority.high,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  } catch (_) {}
+}
+
+Future<void> cancelBeltCheckReminder(int taskId) async {
+  await _notif.cancel(1000 + taskId);
+}
+
 /// Стрик: день засчитывается, если выполнено хотя бы одно задание.
 Future<void> updateStreak() async {
   final prefs = await SharedPreferences.getInstance();
@@ -205,7 +252,7 @@ Future<void> updateStreak() async {
   if (last == today) return;
 
   final yesterday =
-  DateFormat('yyyy-MM-dd').format(now.subtract(const Duration(days: 1)));
+      DateFormat('yyyy-MM-dd').format(now.subtract(const Duration(days: 1)));
   int streak = prefs.getInt('streak_count') ?? 0;
   if (last == yesterday) {
     streak++;
@@ -251,4 +298,21 @@ Future<void> checkAchievements() async {
   if (streak >= 7) await db.unlockAchievement('daily_7');
   if (streak >= 30) await db.unlockAchievement('daily_30');
   if (points >= 1000) await db.unlockAchievement('points_1000');
+
+  // Комбо-ачивки
+  final doneCombos = done.where((t) => t.isCombo || t.kind == 'combo').toList();
+  if (doneCombos.isNotEmpty) {
+    await db.unlockAchievement('first_combo');
+  }
+  if (doneCombos.length >= 5) {
+    await db.unlockAchievement('combo_5');
+  }
+  if (doneCombos.any((t) => t.slotCost >= 4)) {
+    await db.unlockAchievement('combo_big');
+  }
+
+  // Проверка пояса
+  if (done.any((t) => t.isBeltOrBg && t.lastCheckAt != null)) {
+    await db.unlockAchievement('belt_check');
+  }
 }
