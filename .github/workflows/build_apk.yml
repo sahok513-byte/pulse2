@@ -8,18 +8,60 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: pulse_pass_2026
+      KEY_PASSWORD: pulse_pass_2026
+      KEY_ALIAS: pulse
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.1'
           channel: 'stable'
+
       - run: flutter pub get
+
+      - name: Prepare keystore
+        run: |
+          mkdir -p android
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "Using keystore from secret..."
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/pulse-release.jks
+          else
+            echo "Generating new keystore..."
+            keytool -genkeypair -v \
+              -keystore android/app/pulse-release.jks \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -alias "$KEY_ALIAS" \
+              -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEY_PASSWORD" \
+              -dname "CN=Pulse, OU=Dev, O=Pulse, L=Moscow, ST=Moscow, C=RU"
+            base64 -w 0 android/app/pulse-release.jks > keystore.b64
+          fi
+
+          cat > android/key.properties <<EOF
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=pulse-release.jks
+          EOF
+
+      - name: Upload keystore.b64 (only if newly generated)
+        if: env.KEYSTORE_BASE64 == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: keystore-b64
+          path: keystore.b64
+
       - run: flutter build apk --release --split-per-abi
+
       - uses: actions/upload-artifact@v4
         with:
           name: pulse-apk
