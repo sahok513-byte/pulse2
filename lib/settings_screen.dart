@@ -28,6 +28,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   int _notifHour = 21;
   int _sleepHours = 8;
   int _checkIntervalMin = 1440;
+  int _hypnoDurationMin = 60;
   Set<String> _disabled = {};
 
   bool _challengBody = true;
@@ -157,6 +158,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notifHour = prefs.getInt('notif_hour') ?? 21;
       _sleepHours = prefs.getInt('sleep_hours') ?? 8;
       _checkIntervalMin = prefs.getInt('check_interval_min') ?? 1440;
+      _hypnoDurationMin = prefs.getInt('hypno_duration_min') ?? 60;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
 
       _challengBody = prefs.getBool('challeng_body_inscription') ?? true;
@@ -427,6 +429,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onChanged: (v) {
               setState(() => _sleepHours = v.round());
               _save('sleep_hours', v.round());
+            },
+          ),
+          const Divider(color: Colors.white10),
+          _sectionTitle('Гипноз'),
+          _sliderTile(
+            title: 'Длительность гипноза',
+            valueLabel: '$_hypnoDurationMin мин',
+            icon: Icons.blur_on,
+            value: _hypnoDurationMin.toDouble(),
+            min: 30,
+            max: 180,
+            divisions: 15,
+            onChanged: (v) {
+              setState(() => _hypnoDurationMin = v.round());
+              _save('hypno_duration_min', v.round());
             },
           ),
           const Divider(color: Colors.white10),
