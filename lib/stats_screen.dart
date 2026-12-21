@@ -65,12 +65,43 @@ const Map<String, Map<String, String>> achievementMeta = {
     'desc': 'Подтвердить ношение пояса фото',
     'section': 'belt',
   },
+  'first_report': {
+    'title': 'Фото-отчёт',
+    'desc': 'Первый челлендж-отчёт по поясу',
+    'section': 'challenge',
+  },
+  'challenger_10': {
+    'title': 'Челленджер',
+    'desc': '10 челлендж-отчётов',
+    'section': 'challenge',
+  },
+  'extreme_report': {
+    'title': 'Экстремал',
+    'desc': 'Отчёт в экстремальном месте',
+    'section': 'challenge',
+  },
+  'body_inscription': {
+    'title': 'Художник',
+    'desc': 'Надпись на теле в отчёте',
+    'section': 'challenge',
+  },
+  'no_rerolls_5': {
+    'title': 'Без реролов',
+    'desc': '5 отчётов подряд без реролов',
+    'section': 'challenge',
+  },
+  'speedrunner': {
+    'title': 'Скорострел',
+    'desc': 'Успеть за 5 минут до дедлайна',
+    'section': 'challenge',
+  },
 };
 
 const Map<String, String> achievementSections = {
   'general': 'Общие',
   'combo': 'Комбо',
   'belt': 'Пояс верности',
+  'challenge': 'Челленджи',
 };
 
 const Map<String, String> categoryNames = {
