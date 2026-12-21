@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_icon_service.dart';
 import 'database.dart';
 import 'hypno_words_screen.dart';
+import 'reports_history_screen.dart';
 import 'schedule_screen.dart';
 import 'stats_screen.dart';
 
@@ -235,7 +236,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _forceCheckNow() async {
     final tasks = await DatabaseHelper.instance.getTasks();
-    final belt = tasks.where((t) => t.isBeltOrBg && t.status == 'active').toList();
+    final belt =
+        tasks.where((t) => t.isBeltOrBg && t.status == 'active').toList();
     if (belt.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -568,6 +570,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: _forceCheckNow,
           ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.photo_library_outlined, color: Colors.grey),
+            title: const Text('История отчётов'),
+            subtitle: const Text(
+              'Фото-подтверждения и пропущенные проверки',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const ReportsHistoryScreen()),
+              );
+            },
+          ),
           const Divider(color: Colors.white10),
           _sectionTitle('Баллы и задания'),
           _sliderTile(
@@ -822,4 +841,4 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     );
   }
-} 
+}
