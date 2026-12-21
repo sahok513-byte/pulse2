@@ -81,7 +81,10 @@ class TaskItem {
   bool get isDone => status == 'done';
   bool get isFailed => status == 'stopped';
   bool get isActive =>
-      status == 'active' || status == 'paused' || status == 'planned';
+      status == 'active' ||
+      status == 'paused' ||
+      status == 'planned' ||
+      status == 'in_hypno';
   bool get isTimed =>
       durationSec != null && durationSec! > 0 && startedAt != null;
   bool get isBeltOrBg => category == 'chastity' || slot == 'background';
