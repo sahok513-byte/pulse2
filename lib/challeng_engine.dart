@@ -1,5 +1,34 @@
 import 'dart:convert';
 import 'dart:math';
+import 'models.dart';
+
+class ChallengItem {
+  final int? id;
+  final String name;
+  final String subtype;
+  final String zone;
+
+  const ChallengItem({
+    this.id,
+    required this.name,
+    required this.subtype,
+    required this.zone,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'id': id,
+        'name': name,
+        'subtype': subtype,
+        'zone': zone,
+      };
+
+  factory ChallengItem.fromMap(Map<String, dynamic> m) => ChallengItem(
+        id: m['id'] as int?,
+        name: (m['name'] ?? '').toString(),
+        subtype: (m['subtype'] ?? '').toString(),
+        zone: (m['zone'] ?? '').toString(),
+      );
+}
 
 class ChallengCondition {
   final String placeKey;
@@ -11,6 +40,7 @@ class ChallengCondition {
   final String? inscriptionOnTitle;
   final String? actionKey;
   final String? actionTitle;
+  final List<ChallengItem> items;
 
   const ChallengCondition({
     required this.placeKey,
@@ -22,6 +52,7 @@ class ChallengCondition {
     this.inscriptionOnTitle,
     this.actionKey,
     this.actionTitle,
+    this.items = const [],
   });
 
   Map<String, dynamic> toMap() => {
@@ -35,19 +66,30 @@ class ChallengCondition {
           'inscription_on_title': inscriptionOnTitle,
         if (actionKey != null) 'action': actionKey,
         if (actionTitle != null) 'action_title': actionTitle,
+        if (items.isNotEmpty)
+          'items': items.map((e) => e.toMap()).toList(),
       };
 
   String toJson() => jsonEncode(toMap());
 
   String toText() {
     final parts = <String>[];
-    if (inscriptionTitle != null) {
+    if (placeTitle.isNotEmpty) parts.add(placeTitle);
+    if (items.isNotEmpty) {
+      final phrases = items.map((i) {
+        final p = ChallengEngine.itemPhrase(i.subtype);
+        return p ?? '+ ${i.name}';
+      }).toList();
+      if (phrases.isNotEmpty) parts.add(phrases.join(', '));
+    }
+    if (inscriptionTitle != null && inscriptionTitle!.isNotEmpty) {
       final on = inscriptionOnTitle != null ? ' $inscriptionOnTitle' : '';
       parts.add('Надпись «$inscriptionTitle»$on');
     }
-    parts.add(placeTitle);
-    if (actionTitle != null) parts.add(actionTitle!);
-    return parts.join(' · ');
+    if (actionTitle != null && actionTitle!.isNotEmpty) {
+      parts.add(actionTitle!);
+    }
+    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
   }
 
   factory ChallengCondition.fromMap(Map<String, dynamic> m) =>
@@ -61,6 +103,11 @@ class ChallengCondition {
         inscriptionOnTitle: m['inscription_on_title']?.toString(),
         actionKey: m['action']?.toString(),
         actionTitle: m['action_title']?.toString(),
+        items: (m['items'] as List?)
+                ?.map((e) =>
+                    ChallengItem.fromMap(Map<String, dynamic>.from(e as Map)))
+                .toList() ??
+            const [],
       );
 }
 
@@ -153,12 +200,6 @@ class ChallengEngine {
     'yours_forever': 'НАВСЕГДА ТВОЯ',
   };
 
-  static const Map<String, String> inscriptionPlaces = {
-    'paper': 'на бумаге',
-    'mirror': 'на зеркале',
-    'body': 'на теле',
-  };
-
   static const Map<String, String> actions = {
     'angles': 'Фото с разных ракурсов',
     'video10': 'Видео 10 секунд',
@@ -178,12 +219,96 @@ class ChallengEngine {
     'in_mouth': 'С предметом во рту',
   };
 
+  static const Map<String, String> _itemPhrases = {
+    'skirt': 'в юбке',
+    'dress': 'в платье',
+    'blouse': 'в блузке',
+    'top': 'в топе',
+    'sweater': 'в свитере',
+    'bodysuit': 'в боди',
+    'turtleneck': 'в водолазке',
+    'oversized_shirt': 'в рубашке оверсайз',
+    'tunic': 'в тунике',
+    'pants': 'в брюках',
+    'jeans': 'в джинсах',
+    'shorts': 'в шортах',
+    'leggings': 'в лосинах',
+    'capri': 'в капри',
+    'sarafan': 'в сарафане',
+    'jumpsuit': 'в комбинезоне',
+    'tutu': 'в пачке',
+    'heels': 'на каблуках',
+    'boots': 'в ботинках',
+    'sneakers': 'в кроссовках',
+    'sandals': 'в сандалиях',
+    'ballerinas': 'в балетках',
+    'booties': 'в ботильонах',
+    'home_shoes': 'в домашней обуви',
+    'slippers': 'в шлёпанцах',
+    'stockings': 'в чулках',
+    'tights': 'в колготках',
+    'kneesocks': 'в гольфах',
+    'garter_belt': 'с гартер-поясом',
+    'lingerie_set': 'в комплекте белья',
+    'panties_thong': 'в стрингах',
+    'panties_tanga': 'в танга',
+    'panties_brazilian': 'в бразилиане',
+    'panties_shorts': 'в шортиках',
+    'bra_bralette': 'в бралетте',
+    'bra_pushup': 'в пуш-апе',
+    'bra_balconette': 'в балконете',
+    'bra_sport': 'в спорт-бра',
+    'nightgown': 'в ночной сорочке',
+    'pajamas': 'в пижаме',
+    'robe': 'в халате',
+    'swimsuit': 'в купальнике',
+    'glasses': 'в очках',
+    'bag': 'с сумкой',
+    'jewelry': 'с украшениями',
+    'hat': 'в головном уборе',
+    'scarf': 'с шарфом',
+    'gloves': 'в перчатках',
+    'makeup': 'с макияжем',
+    'costume_maid': 'в костюме горничной',
+    'costume_catgirl': 'в костюме кошкодевочки',
+    'costume_nurse': 'в костюме медсестры',
+    'costume_student': 'в костюме студентки',
+    'costume_bunny': 'в костюме зайки',
+    'costume_secretary': 'в костюме секретарши',
+    'plug': 'с пробкой',
+    'tail_plug': 'с хвостом',
+    'vibrating_plug': 'с вибропробкой',
+    'inflatable_plug': 'с инфляционной пробкой',
+    'jewel_plug': 'с ювелирной пробкой',
+    'beads': 'с бусами',
+    'kegel_balls': 'с шариками Кегеля',
+    'dildo_anal': 'с дилдо (анал)',
+    'dildo_oral': 'с дилдо (орал)',
+    'prostate_massager': 'со стимулятором простаты',
+    'gag': 'с кляпом',
+    'masturbator': 'с мастурбатором',
+    'strapon': 'со страпоном',
+    'vibrator': 'с вибратором',
+    'restraint': 'с фиксацией',
+    'spreader_bar': 'со спредер-баром',
+    'paddle': 'с лопаткой',
+    'pump': 'с помпой',
+    'nipple_clamps': 'с зажимами',
+    'breast_forms': 'с накладной грудью',
+    'collar': 'с ошейником',
+    'blindfold': 'с повязкой на глаза',
+    'cuffs': 'с манжетами',
+  };
+
+  static String? itemPhrase(String subtype) => _itemPhrases[subtype];
+
   static Set<String> defaultDisabledPlaces() => extremePlaces.keys.toSet();
 
   static ChallengCondition? generate({
     required Set<String> disabledPlaces,
     required bool allowBodyInscription,
     required bool allowFace,
+    List<InventoryItem> inventory = const [],
     Random? random,
   }) {
     final rng = random ?? Random();
@@ -231,6 +356,53 @@ class ChallengEngine {
       }
     }
 
+    final items = <ChallengItem>[];
+    if (inventory.isNotEmpty && rng.nextDouble() < 0.75) {
+      final wearing = inventory
+          .where((i) =>
+              i.zone == 'wearing' &&
+              i.subtype.isNotEmpty &&
+              i.subtype != 'other' &&
+              i.subtype != 'chastity' &&
+              i.slot != 'background')
+          .toList();
+      final toys = inventory
+          .where((i) =>
+              (i.zone == 'anal' || i.zone == 'oral' || i.zone == 'active') &&
+              i.subtype.isNotEmpty &&
+              i.subtype != 'other' &&
+              i.subtype != 'chastity')
+          .toList();
+
+      if (wearing.isNotEmpty && rng.nextDouble() < 0.7) {
+        final pick = wearing[rng.nextInt(wearing.length)];
+        items.add(ChallengItem(
+          id: pick.id,
+          name: pick.name,
+          subtype: pick.subtype,
+          zone: pick.zone,
+        ));
+      }
+      if (toys.isNotEmpty && rng.nextDouble() < 0.6) {
+        final pick = toys[rng.nextInt(toys.length)];
+        bool conflict = false;
+        if (pick.zone == 'anal' && items.any((e) => e.zone == 'anal')) {
+          conflict = true;
+        }
+        if (pick.zone == 'oral' && items.any((e) => e.zone == 'oral')) {
+          conflict = true;
+        }
+        if (!conflict) {
+          items.add(ChallengItem(
+            id: pick.id,
+            name: pick.name,
+            subtype: pick.subtype,
+            zone: pick.zone,
+          ));
+        }
+      }
+    }
+
     return ChallengCondition(
       placeKey: placeEntry.key,
       placeTitle: placeEntry.value,
@@ -241,6 +413,7 @@ class ChallengEngine {
       inscriptionOnTitle: insOnTitle,
       actionKey: actKey,
       actionTitle: actTitle,
+      items: items,
     );
   }
 
@@ -268,8 +441,7 @@ class ChallengEngine {
 
   static int rerollDeadline(int currentDeadlineMs, int nowMs) {
     final minDeadline = nowMs + 5 * 60 * 1000;
-    final newD =
-        currentDeadlineMs - rerollPenaltyMinutes * 60 * 1000;
+    final newD = currentDeadlineMs - rerollPenaltyMinutes * 60 * 1000;
     return newD < minDeadline ? minDeadline : newD;
   }
 }
