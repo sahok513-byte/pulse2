@@ -5,14 +5,72 @@ import 'database.dart';
 import 'models.dart';
 
 const Map<String, Map<String, String>> achievementMeta = {
-  'first_task': {'title': 'Первый шаг', 'desc': 'Выполнить первое задание'},
-  'daily_7': {'title': 'Неделя дисциплины', 'desc': 'Стрик 7 дней'},
-  'daily_30': {'title': 'Месяц силы', 'desc': 'Стрик 30 дней'},
-  'walk_first': {'title': 'Выход в свет', 'desc': 'Первая прогулка в образе'},
-  'chastity_done': {'title': 'Верность', 'desc': 'Завершить пояс верности'},
-  'clean_10': {'title': 'Идеальный дом', 'desc': 'Выполнить 10 уборок'},
-  'voice_50': {'title': 'Голос', 'desc': '50 выполненных заданий голоса'},
-  'points_1000': {'title': 'Тысяча', 'desc': '1000 баллов за всё время'},
+  'first_task': {
+    'title': 'Первый шаг',
+    'desc': 'Выполнить первое задание',
+    'section': 'general',
+  },
+  'daily_7': {
+    'title': 'Неделя дисциплины',
+    'desc': 'Стрик 7 дней',
+    'section': 'general',
+  },
+  'daily_30': {
+    'title': 'Месяц силы',
+    'desc': 'Стрик 30 дней',
+    'section': 'general',
+  },
+  'walk_first': {
+    'title': 'Выход в свет',
+    'desc': 'Первая прогулка в образе',
+    'section': 'general',
+  },
+  'chastity_done': {
+    'title': 'Верность',
+    'desc': 'Завершить пояс верности',
+    'section': 'belt',
+  },
+  'clean_10': {
+    'title': 'Идеальный дом',
+    'desc': 'Выполнить 10 уборок',
+    'section': 'general',
+  },
+  'voice_50': {
+    'title': 'Голос',
+    'desc': '50 выполненных заданий голоса',
+    'section': 'general',
+  },
+  'points_1000': {
+    'title': 'Тысяча',
+    'desc': '1000 баллов за всё время',
+    'section': 'general',
+  },
+  'first_combo': {
+    'title': 'Первое комбо',
+    'desc': 'Собрать и выполнить первое комбо',
+    'section': 'combo',
+  },
+  'combo_5': {
+    'title': 'Мастер комбо',
+    'desc': 'Выполнить 5 комбо',
+    'section': 'combo',
+  },
+  'combo_big': {
+    'title': 'Большая компания',
+    'desc': 'Комбо из 4 и более предметов',
+    'section': 'combo',
+  },
+  'belt_check': {
+    'title': 'Под контролем',
+    'desc': 'Подтвердить ношение пояса фото',
+    'section': 'belt',
+  },
+};
+
+const Map<String, String> achievementSections = {
+  'general': 'Общие',
+  'combo': 'Комбо',
+  'belt': 'Пояс верности',
 };
 
 const Map<String, String> categoryNames = {
@@ -92,7 +150,6 @@ class _StatsScreenState extends State<StatsScreen> {
     final done = tasks.where((t) => t.status == 'done').toList();
     final stopped = tasks.where((t) => t.status == 'stopped').toList();
 
-    // Баллы по дням за 14 дней
     final byDay = <String, int>{};
     for (final e in log) {
       final d = DateFormat('yyyy-MM-dd')
@@ -106,7 +163,6 @@ class _StatsScreenState extends State<StatsScreen> {
         .toList();
     final labels = days.map((d) => '${d.day}').toList();
 
-    // Топ категорий
     final counts = <String, int>{};
     for (final t in done) {
       if (t.category.isEmpty) continue;
@@ -136,211 +192,212 @@ class _StatsScreenState extends State<StatsScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text('Статистика',
-              style: TextStyle(
-                  fontSize: 28, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 20),
-
-          // Сводка
-          Row(
-            children: [
-              Expanded(
-                  child: _summaryCard(
-                      Icons.star, '$_points', 'Баллов всего')),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _summaryCard(Icons.local_fire_department,
-                      '$_streak', 'Дней стрика')),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                  child: _summaryCard(
-                      Icons.check_circle, '$_doneCount', 'Выполнено')),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _summaryCard(
-                      Icons.cancel, '$_stoppedCount', 'Провалено')),
-            ],
-          ),
-          const SizedBox(height: 25),
-
-          // График за 14 дней
-          const Text('Баллы за 14 дней',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFF16161A),
-              borderRadius: BorderRadius.circular(15),
-            ),
-            child: SizedBox(
-              height: 120,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (int i = 0; i < _last14.length; i++)
+              padding: const EdgeInsets.all(20),
+              children: [
+                const Text('Статистика',
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 20),
+                Row(
+                  children: [
                     Expanded(
-                      child: Padding(
-                        padding:
-                        const EdgeInsets.symmetric(horizontal: 2),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Container(
-                              height: 6 +
-                                  (_last14[i].abs() /
-                                      (_maxAbs() / 90.0))
-                                      .clamp(0, 90),
-                              decoration: BoxDecoration(
-                                color: _last14[i] >= 0
-                                    ? Colors.greenAccent
-                                    .withValues(alpha: 0.7)
-                                    : Colors.redAccent
-                                    .withValues(alpha: 0.7),
-                                borderRadius:
-                                BorderRadius.circular(3),
+                        child: _summaryCard(Icons.star, '$_points', 'Баллов всего')),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: _summaryCard(Icons.local_fire_department,
+                            '$_streak', 'Дней стрика')),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                        child: _summaryCard(
+                            Icons.check_circle, '$_doneCount', 'Выполнено')),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: _summaryCard(
+                            Icons.cancel, '$_stoppedCount', 'Провалено')),
+                  ],
+                ),
+                const SizedBox(height: 25),
+                const Text('Баллы за 14 дней',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16161A),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: SizedBox(
+                    height: 120,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (int i = 0; i < _last14.length; i++)
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 2),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  Container(
+                                    height: 6 +
+                                        (_last14[i].abs() / (_maxAbs() / 90.0))
+                                            .clamp(0, 90),
+                                    decoration: BoxDecoration(
+                                      color: _last14[i] >= 0
+                                          ? Colors.greenAccent.withValues(alpha: 0.7)
+                                          : Colors.redAccent.withValues(alpha: 0.7),
+                                      borderRadius: BorderRadius.circular(3),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _dayLabels[i],
+                                    style: const TextStyle(
+                                        fontSize: 9, color: Colors.grey),
+                                  ),
+                                ],
                               ),
                             ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 25),
+                const Text('Любимые категории',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                if (_topCats.isEmpty)
+                  const Text('Пока пусто — выполни несколько заданий',
+                      style: TextStyle(color: Colors.grey))
+                else
+                  ..._topCats.map((e) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  categoryNames[e.key] ?? e.key,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                                Text('${e.value}',
+                                    style: const TextStyle(
+                                        color: Color(0xFFC77DFF),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold)),
+                              ],
+                            ),
                             const SizedBox(height: 4),
-                            Text(
-                              _dayLabels[i],
-                              style: const TextStyle(
-                                  fontSize: 9, color: Colors.grey),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                value: e.value / _topCats.first.value,
+                                minHeight: 6,
+                                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                    Color(0xFF9D4EDD)),
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                    ),
-                ],
+                      )),
+                const SizedBox(height: 25),
+                const Text('Достижения',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 10),
+                ..._buildAchievementSections(),
+                const SizedBox(height: 40),
+              ],
+            ),
+    );
+  }
+
+  List<Widget> _buildAchievementSections() {
+    final widgets = <Widget>[];
+    for (final sectionEntry in achievementSections.entries) {
+      final sectionKey = sectionEntry.key;
+      final sectionTitle = sectionEntry.value;
+      final items = achievementMeta.entries
+          .where((e) => (e.value['section'] ?? 'general') == sectionKey)
+          .toList();
+      if (items.isEmpty) continue;
+
+      widgets.add(Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 8),
+        child: Text(
+          sectionTitle,
+          style: const TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: Color(0xFFC77DFF),
+          ),
+        ),
+      ));
+
+      widgets.add(GridView.count(
+        crossAxisCount: 2,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        childAspectRatio: 1.7,
+        children: items.map((e) {
+          final unlocked = _unlocked.contains(e.key);
+          return Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161A),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: unlocked
+                    ? const Color(0xFF9D4EDD)
+                    : Colors.white.withValues(alpha: 0.06),
+                width: unlocked ? 2 : 1,
               ),
             ),
-          ),
-          const SizedBox(height: 25),
-
-          // Топ категорий
-          const Text('Любимые категории',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          if (_topCats.isEmpty)
-            const Text('Пока пусто — выполни несколько заданий',
-                style: TextStyle(color: Colors.grey))
-          else
-            ..._topCats.map((e) => Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment:
-                    MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        categoryNames[e.key] ?? e.key,
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                      Text('${e.value}',
-                          style: const TextStyle(
-                              color: Color(0xFFC77DFF),
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: e.value / _topCats.first.value,
-                      minHeight: 6,
-                      backgroundColor:
-                      Colors.white.withValues(alpha: 0.08),
-                      valueColor:
-                      const AlwaysStoppedAnimation<Color>(
-                          Color(0xFF9D4EDD)),
-                    ),
-                  ),
-                ],
-              ),
-            )),
-          const SizedBox(height: 25),
-
-          // Ачивки
-          const Text('Достижения',
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.7,
-            children: achievementMeta.entries.map((e) {
-              final unlocked = _unlocked.contains(e.key);
-              return Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF16161A),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: unlocked
-                        ? const Color(0xFF9D4EDD)
-                        : Colors.white.withValues(alpha: 0.06),
-                    width: unlocked ? 2 : 1,
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(
-                          unlocked
-                              ? Icons.emoji_events
-                              : Icons.lock_outline,
-                          color: unlocked
-                              ? const Color(0xFFC77DFF)
-                              : Colors.grey,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            e.value['title']!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.bold,
-                              color: unlocked
-                                  ? Colors.white
-                                  : Colors.grey,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Icon(
+                      unlocked ? Icons.emoji_events : Icons.lock_outline,
+                      color: unlocked ? const Color(0xFFC77DFF) : Colors.grey,
+                      size: 20,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      e.value['desc']!,
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.grey),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        e.value['title']!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: unlocked ? Colors.white : Colors.grey,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 40),
-        ],
-      ),
-    );
+                const SizedBox(height: 4),
+                Text(
+                  e.value['desc']!,
+                  style: const TextStyle(fontSize: 11, color: Colors.grey),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ));
+
+      widgets.add(const SizedBox(height: 12));
+    }
+    return widgets;
   }
 
   int _maxAbs() {
@@ -363,8 +420,7 @@ class _StatsScreenState extends State<StatsScreen> {
           Icon(icon, color: const Color(0xFFC77DFF), size: 24),
           const SizedBox(height: 8),
           Text(value,
-              style: const TextStyle(
-                  fontSize: 22, fontWeight: FontWeight.bold)),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
           Text(label,
               style: const TextStyle(fontSize: 11, color: Colors.grey)),
