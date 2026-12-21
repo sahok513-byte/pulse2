@@ -203,9 +203,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Future<void> _generateCondition() async {
     if (_beltBusy) return;
-    if (!_task.isBeltOrBg ||
-        _task.status != 'active' ||
-        _task.id == null) {
+    if (!_task.isBeltOrBg || _task.status != 'active' || _task.id == null) {
       return;
     }
     if (!_task.beltCheckDue) return;
@@ -254,9 +252,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
 
   Future<void> _resolveOverdueCheck() async {
     if (_beltBusy) return;
-    if (!_task.isBeltOrBg ||
-        _task.status != 'active' ||
-        _task.id == null) {
+    if (!_task.isBeltOrBg || _task.status != 'active' || _task.id == null) {
       return;
     }
     if (!_task.checkOverdue) return;
@@ -313,9 +309,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
   }
 
   Future<void> _tickBeltCheck() async {
-    if (!_task.isBeltOrBg ||
-        _task.status != 'active' ||
-        _task.id == null) {
+    if (!_task.isBeltOrBg || _task.status != 'active' || _task.id == null) {
       return;
     }
     if (_beltBusy) return;
@@ -515,6 +509,36 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       await File(picked.path).copy(savedPath);
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final wasChallenge = _task.isChallengCondition;
+      if (wasChallenge) {
+        final condData = _task.checkConditionData;
+        final extreme = condData?['extreme'] == true;
+        final bodyInscription = condData?['inscription_on'] == 'body';
+        final rerollsLeft = _task.checkRerollsLeft ?? ChallengEngine.maxRerolls;
+        final rerollsUsed = ChallengEngine.maxRerolls - rerollsLeft;
+        final deadline = _task.checkDeadline;
+        final isSpeed = deadline != null &&
+            (deadline - nowMs) > 0 &&
+            (deadline - nowMs) <= 5 * 60 * 1000;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setInt('challeng_reports_count',
+            (prefs.getInt('challeng_reports_count') ?? 0) + 1);
+        if (extreme) {
+          await prefs.setInt('challeng_extreme_count',
+              (prefs.getInt('challeng_extreme_count') ?? 0) + 1);
+        }
+        if (bodyInscription) {
+          await prefs.setInt('challeng_body_count',
+              (prefs.getInt('challeng_body_count') ?? 0) + 1);
+        }
+        if (rerollsUsed == 0) {
+          await prefs.setInt('challeng_no_reroll_count',
+              (prefs.getInt('challeng_no_reroll_count') ?? 0) + 1);
+        }
+        if (isSpeed) {
+          await prefs.setInt('challeng_speed_count',
+              (prefs.getInt('challeng_speed_count') ?? 0) + 1);
+        }
+      }
       await DatabaseHelper.instance.updateTask(_task.id!, {
         'last_check_at': nowMs,
         'last_check_photo': savedPath,
@@ -584,8 +608,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final currentDeadline =
         _task.checkDeadline ?? ChallengEngine.initialDeadline(nowMs);
-    final newDeadline =
-        ChallengEngine.rerollDeadline(currentDeadline, nowMs);
+    final newDeadline = ChallengEngine.rerollDeadline(currentDeadline, nowMs);
     final newLeft = left - 1;
     final json = cond.toJson();
     await DatabaseHelper.instance.updateTask(_task.id!, {
@@ -651,7 +674,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.kind == 'daily')
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(8),
@@ -668,7 +692,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             if (_task.isCombo)
               Container(
                 margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: const Color(0xFFC77DFF).withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
@@ -908,7 +933,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       const SizedBox(height: 10),
                       Text(
                         'Планово до: ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.fromMillisecondsSinceEpoch(_task.startedAt! + (_task.durationSec! + (_task.pausedTotalSec ?? 0)) * 1000))}',
-                        style: const TextStyle(fontSize: 12, color: Colors.grey),
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                     ],
                   ],
