@@ -17,7 +17,8 @@ class DatabaseHelper {
   Future<Database> _initDB(String filePath) async {
     final dbPath = await getDatabasesPath();
     final path = join(dbPath, filePath);
-    return await openDatabase(path, version: 9, onCreate: _createDB, onUpgrade: _onUpgrade);
+    return await openDatabase(path,
+        version: 11, onCreate: _createDB, onUpgrade: _onUpgrade);
   }
 
   Future _createDB(Database db, int version) async {
@@ -42,7 +43,9 @@ class DatabaseHelper {
         kind TEXT DEFAULT 'normal', hint TEXT,
         category TEXT DEFAULT '', created_at INTEGER,
         last_check_at INTEGER, last_check_photo TEXT,
-        check_interval_sec INTEGER, missed_checks INTEGER
+        check_interval_sec INTEGER, missed_checks INTEGER DEFAULT 0,
+        check_condition TEXT, check_deadline INTEGER,
+        check_rerolls_left INTEGER DEFAULT 3
       )
     ''');
     await db.execute('''
@@ -68,7 +71,6 @@ class DatabaseHelper {
         key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
       )
     ''');
-
   }
 
   Future _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -95,11 +97,7 @@ class DatabaseHelper {
       )''');
     }
     if (oldVersion < 4) {
-      await db.execute('''
-        CREATE TABLE diary_notes (
-          date TEXT PRIMARY KEY, text TEXT
-        )
-      ''');
+      await db.execute('CREATE TABLE diary_notes (date TEXT PRIMARY KEY, text TEXT)');
     }
     if (oldVersion < 5) {
       await db.execute('ALTER TABLE tasks ADD COLUMN paused_at INTEGER');
@@ -114,29 +112,29 @@ class DatabaseHelper {
     if (oldVersion < 8) {
       await db.execute('ALTER TABLE tasks ADD COLUMN created_at INTEGER');
       await db.execute('UPDATE tasks SET created_at = started_at WHERE created_at IS NULL AND started_at IS NOT NULL');
-      await db.execute('''CREATE TABLE achievements (
-        key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL
-      )''');
+      await db.execute('CREATE TABLE achievements (key TEXT PRIMARY KEY, unlocked_at INTEGER NOT NULL)');
     }
     if (oldVersion < 9) {
-      final columns = await db.rawQuery('PRAGMA table_info(tasks)');
-      final existingColumns = columns
-          .map((column) => column['name']?.toString())
-          .whereType<String>()
-          .toSet();
-      const newColumns = {
-        'last_check_at': 'INTEGER',
-        'last_check_photo': 'TEXT',
-        'check_interval_sec': 'INTEGER',
-        'missed_checks': 'INTEGER',
-      };
-      for (final column in newColumns.entries) {
-        if (!existingColumns.contains(column.key)) {
-          await db.execute(
-            'ALTER TABLE tasks ADD COLUMN ${column.key} ${column.value}',
-          );
-        }
-      }
+      await db.execute('ALTER TABLE tasks ADD COLUMN last_check_at INTEGER');
+      await db.execute('ALTER TABLE tasks ADD COLUMN last_check_photo TEXT');
+      await db.execute('ALTER TABLE tasks ADD COLUMN check_interval_sec INTEGER');
+      await db.execute('ALTER TABLE tasks ADD COLUMN missed_checks INTEGER DEFAULT 0');
+    }
+    if (oldVersion < 10) {
+      await db.execute('ALTER TABLE tasks ADD COLUMN check_condition TEXT');
+      await db.execute('ALTER TABLE tasks ADD COLUMN check_deadline INTEGER');
+      await db.execute('ALTER TABLE tasks ADD COLUMN check_rerolls_left INTEGER DEFAULT 3');
+    }
+    if (oldVersion < 11) {
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN check_condition TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN check_deadline INTEGER');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE tasks ADD COLUMN check_rerolls_left INTEGER DEFAULT 3');
+      } catch (_) {}
     }
   }
 
@@ -153,7 +151,8 @@ class DatabaseHelper {
 
   Future<int> updateItem(int id, InventoryItem item) async {
     final db = await database;
-    final data = item.toMap()..remove('id');
+    final data = item.toMap();
+    data.remove('id');
     return await db.update('items', data, where: 'id = ?', whereArgs: [id]);
   }
 
@@ -186,7 +185,6 @@ class DatabaseHelper {
     return updateTask(id, {'status': status});
   }
 
-
   Future<void> extendTask(int id, int addSec, int addReward) async {
     final db = await database;
     await db.rawUpdate(
@@ -194,7 +192,6 @@ class DatabaseHelper {
           'reward = reward + ?, penalty = penalty + ? WHERE id = ?',
       [addSec, addReward, addReward, id],
     );
-
     final rows = await db.query('tasks', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isNotEmpty) {
       final m = rows.first;
@@ -205,16 +202,16 @@ class DatabaseHelper {
       final isBelt = category == 'chastity' ||
           title.contains('пояс') ||
           slot == 'background';
-
+      String sub;
       if (isBelt) {
         final days = (totalSec / 86400).ceil();
-        await db.update(
-          'tasks',
-          {'subtitle': 'Носить $days д'},
-          where: 'id = ?',
-          whereArgs: [id],
-        );
+        sub = 'Носить $days д';
+      } else {
+        final days = (totalSec / 86400).ceil();
+        final hours = (totalSec / 3600).round();
+        sub = days >= 2 ? 'Носить $days д' : 'Носить $hours ч';
       }
+      await db.update('tasks', {'subtitle': sub}, where: 'id = ?', whereArgs: [id]);
     }
   }
 
@@ -230,37 +227,40 @@ class DatabaseHelper {
       await db.update('tasks', {'status': 'stopped'},
           where: 'id = ?', whereArgs: [m['id']]);
       await db.insert('points_log', {
-        'task_id': m['id'], 'delta': -(m['penalty'] as int),
-        'reason': 'auto_fail', 'timestamp': nowMs,
+        'task_id': m['id'],
+        'delta': -(m['penalty'] as int),
+        'reason': 'auto_fail',
+        'timestamp': nowMs,
       });
       failed++;
     }
 
-    final active = await db.query('tasks',
-        where: "status IN ('active','paused')");
+    final active = await db.query('tasks', where: "status IN ('active','paused')");
     for (final m in active) {
       final dur = m['duration_sec'] as int?;
       final started = m['started_at'] as int?;
       if (dur == null || dur == 0 || started == null) continue;
-
       int elapsed;
       final pausedAt = m['paused_at'] as int?;
       if (m['status'] == 'paused' && pausedAt != null) {
-        elapsed = ((pausedAt - started) / 1000).round() - (m['paused_total_sec'] as int? ?? 0);
+        elapsed = ((pausedAt - started) / 1000).round() -
+            (m['paused_total_sec'] as int? ?? 0);
       } else {
-        elapsed = ((nowMs - started) / 1000).round() - (m['paused_total_sec'] as int? ?? 0);
+        elapsed = ((nowMs - started) / 1000).round() -
+            (m['paused_total_sec'] as int? ?? 0);
       }
       if (elapsed >= dur) {
         await db.update('tasks', {'status': 'done'},
             where: 'id = ?', whereArgs: [m['id']]);
         await db.insert('points_log', {
-          'task_id': m['id'], 'delta': m['reward'] as int,
-          'reason': 'auto_done', 'timestamp': nowMs,
+          'task_id': m['id'],
+          'delta': m['reward'] as int,
+          'reason': 'auto_done',
+          'timestamp': nowMs,
         });
         autoDone++;
       }
     }
-
     return {'failed': failed, 'autoDone': autoDone};
   }
 
@@ -281,25 +281,24 @@ class DatabaseHelper {
     return await db.delete('schedule', where: 'date = ?', whereArgs: [date]);
   }
 
+  Future<int> clearMonthShifts(String monthPrefix) async {
+    final db = await database;
+    return await db.delete('schedule',
+        where: 'date LIKE ?', whereArgs: ['$monthPrefix%']);
+  }
+
   Future<int> deleteShiftsBatch(List<String> dates) async {
     if (dates.isEmpty) return 0;
     final db = await database;
-    final placeholders = List.filled(dates.length, '?').join(',');
-    return await db.delete(
-      'schedule',
-      where: 'date IN ($placeholders)',
-      whereArgs: dates,
-    );
-  }
-
-  Future<int> clearMonthShifts(String monthPrefix) async {
-    final db = await database;
-    return await db.delete('schedule', where: 'date LIKE ?', whereArgs: ['$monthPrefix%']);
+    final placeholders = dates.map((_) => '?').join(',');
+    return await db.delete('schedule',
+        where: 'date IN ($placeholders)', whereArgs: dates);
   }
 
   Future<int> getPoints() async {
     final db = await database;
-    final result = await db.rawQuery('SELECT COALESCE(SUM(delta), 0) as total FROM points_log');
+    final result =
+        await db.rawQuery('SELECT COALESCE(SUM(delta), 0) as total FROM points_log');
     return (result.first['total'] as int? ?? 0);
   }
 
@@ -323,25 +322,24 @@ class DatabaseHelper {
 
   Future<void> saveDiaryNote(DiaryNote note) async {
     final db = await database;
-    await db.insert('diary_notes', note.toMap(), conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('diary_notes', note.toMap(),
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<int> getPointsForDate(String dateStr, {bool excludeDaily = false}) async {
     final db = await database;
     final start = DateTime.parse(dateStr).millisecondsSinceEpoch;
-    final end = DateTime.parse(dateStr).add(const Duration(days: 1)).millisecondsSinceEpoch;
+    final end =
+        DateTime.parse(dateStr).add(const Duration(days: 1)).millisecondsSinceEpoch;
     final where = excludeDaily
         ? 'timestamp >= ? AND timestamp < ? AND reason != ?'
         : 'timestamp >= ? AND timestamp < ?';
     final args = excludeDaily ? [start, end, 'daily'] : [start, end];
     final result = await db.rawQuery(
-      'SELECT COALESCE(SUM(delta), 0) as total FROM points_log WHERE $where',
-      args,
-    );
+        'SELECT COALESCE(SUM(delta), 0) as total FROM points_log WHERE $where',
+        args);
     return (result.first['total'] as int? ?? 0);
   }
-
-  // ---------- АЧИВКИ ----------
 
   Future<List<Achievement>> getAchievements() async {
     final db = await database;
