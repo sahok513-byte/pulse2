@@ -10,6 +10,24 @@ import 'models.dart';
 final FlutterLocalNotificationsPlugin _notif =
     FlutterLocalNotificationsPlugin();
 
+Future<bool> ensureNotificationPermission() async {
+  try {
+    final android = _notif.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      final enabled = await android.areNotificationsEnabled() ?? false;
+      if (!enabled) {
+        final granted =
+            await android.requestNotificationsPermission() ?? false;
+        return granted;
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 Future<void> initNotifications() async {
   tzdata.initializeTimeZones();
 
@@ -49,26 +67,13 @@ Future<void> initNotifications() async {
 }
 
 Future<void> scheduleDailyReminder(int hour) async {
-  try {
-    final android = _notif.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
-    if (android != null) {
-      final enabled = await android.areNotificationsEnabled() ?? false;
-      if (!enabled) {
-        final granted =
-            await android.requestNotificationsPermission() ?? false;
-        if (!granted) return;
-      }
-    }
-  } catch (_) {
-    return;
-  }
+  final granted = await ensureNotificationPermission();
+  if (!granted) return;
 
   await _notif.cancel(0);
 
   final prefs = await SharedPreferences.getInstance();
   final activeStart = prefs.getInt('active_hours_start') ?? 12;
-  final activeEnd = prefs.getInt('active_hours_end') ?? 3;
   final quietStart = prefs.getInt('quiet_hours_start') ?? 4;
   final quietEnd = prefs.getInt('quiet_hours_end') ?? 11;
 
@@ -128,8 +133,10 @@ Future<void> scheduleRandomPings() async {
   final prefs = await SharedPreferences.getInstance();
   final enabled = prefs.getBool('random_pings_enabled') ?? true;
   if (!enabled) return;
+  final granted = await ensureNotificationPermission();
+  if (!granted) return;
 
-  final count = (prefs.getInt('random_pings_per_day') ?? 2).clamp(1, 5) as int;
+  final count = (prefs.getInt('random_pings_per_day') ?? 4).clamp(1, 10) as int;
   final start = prefs.getInt('active_hours_start') ?? 12;
   final end = prefs.getInt('active_hours_end') ?? 3;
 
@@ -142,7 +149,7 @@ Future<void> scheduleRandomPings() async {
     'Отметка дня',
   ];
 
-  for (var i = 100; i < 105; i++) {
+  for (var i = 100; i < 110; i++) {
     await _notif.cancel(i);
   }
 
@@ -297,12 +304,8 @@ Future<void> checkAchievements() async {
   if (points >= 1000) await db.unlockAchievement('points_1000');
 
   final doneCombos = done.where((t) => t.isCombo || t.kind == 'combo').toList();
-  if (doneCombos.isNotEmpty) {
-    await db.unlockAchievement('first_combo');
-  }
-  if (doneCombos.length >= 5) {
-    await db.unlockAchievement('combo_5');
-  }
+  if (doneCombos.isNotEmpty) await db.unlockAchievement('first_combo');
+  if (doneCombos.length >= 5) await db.unlockAchievement('combo_5');
   if (doneCombos.any((t) => t.slotCost >= 4)) {
     await db.unlockAchievement('combo_big');
   }
@@ -314,7 +317,6 @@ Future<void> checkAchievements() async {
   final reports = prefs.getInt('challeng_reports_count') ?? 0;
   if (reports >= 1) await db.unlockAchievement('first_report');
   if (reports >= 10) await db.unlockAchievement('challenger_10');
-
   if ((prefs.getInt('challeng_extreme_count') ?? 0) >= 1) {
     await db.unlockAchievement('extreme_report');
   }
