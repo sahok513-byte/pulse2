@@ -7,6 +7,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_widget/home_widget.dart';
+import 'app_locale.dart';
 import 'challeng_engine.dart';
 import 'database.dart';
 import 'duration_format.dart';
@@ -15,6 +16,7 @@ import 'generator.dart';
 import 'combo_engine.dart';
 import 'hypno_engine.dart';
 import 'hypno_screen.dart';
+import 'language_picker_screen.dart';
 import 'inventory_screen.dart';
 import 'settings_screen.dart';
 import 'task_detail_screen.dart';
@@ -26,16 +28,41 @@ import 'custom_icons.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializeDateFormatting('ru', null);
+  for (final lang in ['ru', 'uk', 'en', 'de']) {
+    await initializeDateFormatting(lang, null);
+  }
+  await AppLocale.instance.load();
   await initNotifications();
   runApp(const PulseApp());
 }
 
-class PulseApp extends StatelessWidget {
+class PulseApp extends StatefulWidget {
   const PulseApp({super.key});
 
   @override
+  State<PulseApp> createState() => _PulseAppState();
+}
+
+class _PulseAppState extends State<PulseApp> {
+  @override
+  void initState() {
+    super.initState();
+    AppLocale.instance.addListener(_onLocaleChanged);
+  }
+
+  void _onLocaleChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    AppLocale.instance.removeListener(_onLocaleChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final loc = AppLocale.instance;
     return MaterialApp(
       title: 'Pulse',
       debugShowCheckedModeBanner: false,
@@ -44,11 +71,8 @@ class PulseApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      supportedLocales: const [
-        Locale('ru', 'RU'),
-        Locale('en', 'US'),
-      ],
-      locale: const Locale('ru', 'RU'),
+      supportedLocales: AppLocale.supportedLocales,
+      locale: loc.locale,
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0F0F13),
@@ -77,6 +101,7 @@ class _AuthGateState extends State<AuthGate> {
   String? _pin;
   bool _unlocked = false;
   bool _loading = true;
+  bool _needLang = false;
 
   @override
   void initState() {
@@ -87,9 +112,11 @@ class _AuthGateState extends State<AuthGate> {
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
     final pin = prefs.getString('app_pin');
+    final lang = prefs.getString('app_lang');
     if (!mounted) return;
     setState(() {
       _pin = (pin != null && pin.isNotEmpty) ? pin : null;
+      _needLang = (lang == null || lang.isEmpty);
       _loading = false;
     });
   }
@@ -98,6 +125,11 @@ class _AuthGateState extends State<AuthGate> {
   Widget build(BuildContext context) {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (_needLang) {
+      return LanguagePickerScreen(
+        onPicked: () => setState(() => _needLang = false),
+      );
     }
     if (_pin != null && !_unlocked) {
       return PinLockScreen(
@@ -129,6 +161,7 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocale.instance.t;
     return Scaffold(
       body: SafeArea(child: _screens[_currentIndex]),
       bottomNavigationBar: NavigationBarTheme(
@@ -147,31 +180,31 @@ class _MainScreenState extends State<MainScreen> {
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           onDestinationSelected: (index) =>
               setState(() => _currentIndex = index),
-          destinations: const [
+          destinations: [
             NavigationDestination(
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'Сегодня',
+              icon: const Icon(Icons.today_outlined),
+              selectedIcon: const Icon(Icons.today),
+              label: t('tab_today'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.book_outlined),
-              selectedIcon: Icon(Icons.book),
-              label: 'Дневник',
+              icon: const Icon(Icons.book_outlined),
+              selectedIcon: const Icon(Icons.book),
+              label: t('tab_diary'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.checkroom_outlined),
-              selectedIcon: Icon(Icons.checkroom),
-              label: 'Гардероб',
+              icon: const Icon(Icons.checkroom_outlined),
+              selectedIcon: const Icon(Icons.checkroom),
+              label: t('tab_inventory'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.redeem_outlined),
-              selectedIcon: Icon(Icons.redeem),
-              label: 'Награды',
+              icon: const Icon(Icons.redeem_outlined),
+              selectedIcon: const Icon(Icons.redeem),
+              label: t('tab_rewards'),
             ),
             NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings),
-              label: 'Настройки',
+              icon: const Icon(Icons.settings_outlined),
+              selectedIcon: const Icon(Icons.settings),
+              label: t('tab_settings'),
             ),
           ],
         ),
@@ -203,8 +236,8 @@ class _TodayScreenState extends State<TodayScreen> {
   int _totalPoints = 0;
   int _streak = 0;
 
-  String _nextShiftText = 'Завтра: —';
-  String _sleepTimeText = 'Спать до: —';
+  String _nextShiftText = '';
+  String _sleepTimeText = '';
 
   @override
   void initState() {
@@ -222,6 +255,137 @@ class _TodayScreenState extends State<TodayScreen> {
     super.dispose();
   }
 
+  String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  int _toMin(String s) {
+    final p = s.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+
+  bool _isOnShiftAt(DateTime moment, List<ScheduleShift> shifts) {
+    for (int i = 0; i <= 1; i++) {
+      final d = moment.subtract(Duration(days: i));
+      final ds = _fmtDate(d);
+      ScheduleShift? s;
+      for (final x in shifts) {
+        if (x.date == ds) {
+          s = x;
+          break;
+        }
+      }
+      if (s == null ||
+          s.isDayOff ||
+          s.shiftStart == null ||
+          s.shiftEnd == null) {
+        continue;
+      }
+      final sMin = _toMin(s.shiftStart!);
+      final eMin = _toMin(s.shiftEnd!);
+      final nMin = moment.hour * 60 + moment.minute;
+      if (eMin >= sMin) {
+        if (i == 0 && nMin >= sMin && nMin <= eMin) return true;
+      } else {
+        if (i == 0 && nMin >= sMin) return true;
+        if (i == 1 && nMin <= eMin) return true;
+      }
+    }
+    return false;
+  }
+
+  String _nextShiftLabel(DateTime now, List<ScheduleShift> shifts) {
+    final t = AppLocale.instance;
+    for (int i = 0; i <= 1; i++) {
+      final d = now.subtract(Duration(days: i));
+      final ds = _fmtDate(d);
+      ScheduleShift? s;
+      for (final x in shifts) {
+        if (x.date == ds) {
+          s = x;
+          break;
+        }
+      }
+      if (s == null ||
+          s.isDayOff ||
+          s.shiftStart == null ||
+          s.shiftEnd == null) {
+        continue;
+      }
+      final sMin = _toMin(s.shiftStart!);
+      final eMin = _toMin(s.shiftEnd!);
+      final nMin = now.hour * 60 + now.minute;
+      bool active = false;
+      if (eMin >= sMin) {
+        active = i == 0 && nMin >= sMin && nMin <= eMin;
+      } else {
+        active = (i == 0 && nMin >= sMin) || (i == 1 && nMin <= eMin);
+      }
+      if (active) {
+        final hh = (eMin ~/ 60).toString().padLeft(2, '0');
+        final mm = (eMin % 60).toString().padLeft(2, '0');
+        return t.tf('Сейчас: до {time}', {'time': '$hh:$mm'});
+      }
+    }
+    for (int i = 0; i <= 7; i++) {
+      final d = now.add(Duration(days: i));
+      final ds = _fmtDate(d);
+      ScheduleShift? s;
+      for (final x in shifts) {
+        if (x.date == ds) {
+          s = x;
+          break;
+        }
+      }
+      if (s == null || s.isDayOff || s.shiftStart == null) continue;
+      final sMin = _toMin(s.shiftStart!);
+      final nMin = now.hour * 60 + now.minute;
+      if (i == 0 && nMin >= sMin) continue;
+      final hh = s.shiftStart!.substring(0, 5);
+      if (i == 0) return t.tf('Сегодня: {time}', {'time': hh});
+      if (i == 1) return t.tf('Завтра: {time}', {'time': hh});
+      final dd = d.day.toString().padLeft(2, '0');
+      final mm = d.month.toString().padLeft(2, '0');
+      return t.tf('{date}: {time}', {'date': '$dd.$mm', 'time': hh});
+    }
+    return t.t('Выходной');
+  }
+
+  String _sleepLabel(
+      DateTime now, List<ScheduleShift> shifts, int sleepHours, int prepMin) {
+    final t = AppLocale.instance;
+    String? nextStart;
+    for (int i = 0; i <= 7; i++) {
+      final d = now.add(Duration(days: i));
+      final ds = _fmtDate(d);
+      ScheduleShift? s;
+      for (final x in shifts) {
+        if (x.date == ds) {
+          s = x;
+          break;
+        }
+      }
+      if (s == null || s.isDayOff || s.shiftStart == null) continue;
+      final sMin = _toMin(s.shiftStart!);
+      final nMin = now.hour * 60 + now.minute;
+      if (i == 0 && nMin >= sMin) continue;
+      nextStart = s.shiftStart;
+      break;
+    }
+    if (nextStart == null) return '';
+    final sMin = _toMin(nextStart);
+    var wake = sMin - prepMin;
+    if (wake < 0) wake += 1440;
+    var sleep = wake - sleepHours * 60;
+    while (sleep < 0) {
+      sleep += 1440;
+    }
+    final hh = (sleep ~/ 60).toString().padLeft(2, '0');
+    final mm = (sleep % 60).toString().padLeft(2, '0');
+    final whh = (wake ~/ 60).toString().padLeft(2, '0');
+    final wmm = (wake % 60).toString().padLeft(2, '0');
+    return '${t.tf('Лечь: {time}', {'time': '$hh:$mm'})} · ${t.tf('Встать: {time}', {'time': '$whh:$wmm'})}';
+  }
+
   Future<void> _ensureDailyTasks(
     SharedPreferences prefs,
     String level,
@@ -229,8 +393,7 @@ class _TodayScreenState extends State<TodayScreen> {
   ) async {
     if (!(prefs.getBool('daily_enabled') ?? true)) return;
     final now = DateTime.now();
-    final todayStr =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final todayStr = _fmtDate(now);
     final lastDaily = prefs.getString('daily_date');
     if (lastDaily == todayStr) return;
     final dailies =
@@ -289,17 +452,24 @@ class _TodayScreenState extends State<TodayScreen> {
       for (final t in tasks) {
         if (t.isBeltOrBg &&
             (t.status == 'active' || t.status == 'paused') &&
-            t.checkIntervalSec == null &&
             t.id != null) {
           final base = t.startedAt ?? now.millisecondsSinceEpoch;
-          await DatabaseHelper.instance.updateTask(t.id!, {
-            'check_interval_sec': intervalSec,
-            'last_check_at': base,
-            'check_deadline': base + intervalSec * 1000,
-            'check_condition': 'Подтверди, что пояс на тебе',
-            'check_rerolls_left': 3,
-          });
-          beltUpdated = true;
+          final updates = <String, dynamic>{};
+          if (t.checkIntervalSec == null) {
+            updates['check_interval_sec'] = intervalSec;
+            updates['last_check_at'] = base;
+            updates['check_rerolls_left'] = 3;
+          }
+          if (t.checkCondition != null &&
+              t.checkCondition!.isNotEmpty &&
+              !t.checkCondition!.trimLeft().startsWith('{')) {
+            updates['check_condition'] = null;
+            updates['check_deadline'] = null;
+          }
+          if (updates.isNotEmpty) {
+            await DatabaseHelper.instance.updateTask(t.id!, updates);
+            beltUpdated = true;
+          }
         }
       }
       if (beltUpdated) {
@@ -320,62 +490,22 @@ class _TodayScreenState extends State<TodayScreen> {
       final points = await DatabaseHelper.instance.getPoints();
       final streak = prefs.getInt('streak_count') ?? 0;
 
-      final todayStr =
-          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
       final shifts = await DatabaseHelper.instance.getSchedule();
-      final todayShift = shifts.firstWhere(
-        (s) => s.date == todayStr,
-        orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
-      );
+      final currentlyAtWork = _isOnShiftAt(now, shifts);
 
-      bool currentlyAtWork = false;
-      final workModeEnabled = prefs.getBool('work_mode') ?? true;
-      if (workModeEnabled &&
-          !todayShift.isDayOff &&
-          todayShift.shiftStart != null &&
-          todayShift.shiftEnd != null) {
-        final startParts = todayShift.shiftStart!.split(':');
-        final endParts = todayShift.shiftEnd!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
-        final endMin = int.parse(endParts[0]) * 60 + int.parse(endParts[1]);
-        final nowMin = now.hour * 60 + now.minute;
-        if (endMin >= startMin) {
-          currentlyAtWork = nowMin >= startMin && nowMin <= endMin;
-        } else {
-          currentlyAtWork = nowMin >= startMin || nowMin <= endMin;
-        }
-      }
-
-      final tomorrow = now.add(const Duration(days: 1));
-      final tomorrowStr =
-          '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
-      final tomorrowShift = shifts.firstWhere(
-        (s) => s.date == tomorrowStr,
-        orElse: () => ScheduleShift(date: tomorrowStr, isDayOff: true),
-      );
-
-      String nextShift = 'Выходной';
-      String sleepTime = '—';
-
-      if (!tomorrowShift.isDayOff && tomorrowShift.shiftStart != null) {
-        nextShift = 'смена ${tomorrowShift.shiftStart!.substring(0, 5)}';
-        final sleepHours = prefs.getInt('sleep_hours') ?? 8;
-        final prepMin = prefs.getInt('prep_minutes') ?? 60;
-        final startParts = tomorrowShift.shiftStart!.split(':');
-        final startMin = int.parse(startParts[0]) * 60 + int.parse(startParts[1]);
-        var wake = startMin - prepMin;
-        if (wake < 0) wake += 1440;
-        var sleepMin = ((wake - sleepHours * 60) % 1440 + 1440) % 1440;
-        sleepTime =
-            '${(sleepMin ~/ 60).toString().padLeft(2, '0')}:${(sleepMin % 60).toString().padLeft(2, '0')}';
-      }
+      final nextShift = _nextShiftLabel(now, shifts);
+      final sleepHours = prefs.getInt('sleep_hours') ?? 8;
+      final prepMin = prefs.getInt('prep_minutes') ?? 60;
+      final sleepTime = _sleepLabel(now, shifts, sleepHours, prepMin);
 
       await HomeWidget.saveWidgetData<String>('next_shift', nextShift);
       await HomeWidget.saveWidgetData<String>('sleep_time', sleepTime);
       await HomeWidget.updateWidget(androidName: 'PulseWidget');
 
       if (prefs.getBool('notif_enabled') ?? true) {
+        await applyNotificationProfile();
         await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
+        await scheduleRandomPings();
       }
 
       if (mounted) {
@@ -388,8 +518,8 @@ class _TodayScreenState extends State<TodayScreen> {
           _isWorkMode = currentlyAtWork;
           _workMode = prefs.getString('work_mode_type') ?? 'base';
           _maxConcurrent = prefs.getInt('max_tasks') ?? 5;
-          _nextShiftText = 'Завтра: $nextShift';
-          _sleepTimeText = 'Спать до: $sleepTime';
+          _nextShiftText = nextShift;
+          _sleepTimeText = sleepTime;
           _isLoading = false;
           _error = null;
         });
@@ -399,7 +529,8 @@ class _TodayScreenState extends State<TodayScreen> {
             if (!mounted) return;
             showTopToast(
               context,
-              'Итоги ночи: провалено $failed, зачтено автоматически $autoDone',
+              AppLocale.instance.tf('Итоги ночи: провалено {failed}, зачтено автоматически {autoDone}',
+                  {'failed': '$failed', 'autoDone': '$autoDone'}),
               icon: Icons.nights_stay_outlined,
             );
           });
@@ -411,7 +542,7 @@ class _TodayScreenState extends State<TodayScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = 'Ошибка загрузки:\n$e';
           _isLoading = false;
         });
       }
@@ -427,7 +558,7 @@ class _TodayScreenState extends State<TodayScreen> {
           .format(DateTime.fromMillisecondsSinceEpoch(freedomUntil));
       showTopToast(
         context,
-        'Свобода активна до $until — новые задания не выдаются',
+        AppLocale.instance.tf('Свобода активна до {until} — новые задания не выдаются', {'until': until}),
         icon: Icons.nights_stay,
       );
       return;
@@ -435,8 +566,7 @@ class _TodayScreenState extends State<TodayScreen> {
 
     final dailyLimit = prefs.getInt('daily_limit') ?? 100;
     final now = DateTime.now();
-    final todayStr =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final todayStr = _fmtDate(now);
     final earnedToday = await DatabaseHelper.instance
         .getPointsForDate(todayStr, excludeDaily: true);
     final bool limitReached = earnedToday >= dailyLimit;
@@ -464,7 +594,7 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       showTopToast(
         context,
-        'Нет доступных заданий (все слоты заняты или категории отключены)',
+        AppLocale.instance.t('Нет доступных заданий (все слоты заняты или категории отключены)'),
         icon: Icons.block,
       );
       return;
@@ -477,7 +607,9 @@ class _TodayScreenState extends State<TodayScreen> {
       if (!mounted) return;
       showTopToast(
         context,
-        'Дневной лимит баллов достигнут ($earnedToday/$dailyLimit). Продолжишь завтра.',
+        AppLocale.instance.tf(
+            'Дневной лимит баллов достигнут ({earned}/{limit}). Продолжишь завтра.',
+            {'earned': '$earnedToday', 'limit': '$dailyLimit'}),
         icon: Icons.star_outline,
       );
       return;
@@ -512,7 +644,8 @@ class _TodayScreenState extends State<TodayScreen> {
       if (mounted) {
         showTopToast(
           context,
-          result.message ?? combo.message,
+          result.message ??
+              AppLocale.instance.tf('Комбо собрано: {title}', {'title': combo.title}),
           icon: Icons.auto_awesome,
         );
       }
@@ -522,7 +655,7 @@ class _TodayScreenState extends State<TodayScreen> {
       if (mounted) {
         showTopToast(
           context,
-          result.message ?? 'Задание продлено',
+          result.message ?? AppLocale.instance.t('Задание продлено'),
           icon: Icons.all_inclusive,
         );
       }
@@ -599,28 +732,30 @@ class _TodayScreenState extends State<TodayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = AppLocale.instance.t;
     final now = DateTime.now();
     final timeStr = DateFormat('HH:mm').format(now);
-    final dateStr = DateFormat('EEEE, d MMMM', 'ru').format(now);
+    final dateStr =
+        DateFormat('EEEE, d MMMM', AppLocale.instance.lang).format(now);
 
     TaskItem? beltCheck;
-    for (final t in _tasks) {
-      if (t.isBeltOrBg &&
-          t.status == 'active' &&
-          (t.beltCheckDue ||
-              (t.checkCondition != null && t.checkCondition!.isNotEmpty))) {
-        beltCheck = t;
+    for (final tsk in _tasks) {
+      if (tsk.isBeltOrBg &&
+          tsk.status == 'active' &&
+          (tsk.beltCheckDue ||
+              (tsk.checkCondition != null && tsk.checkCondition!.isNotEmpty))) {
+        beltCheck = tsk;
         break;
       }
     }
 
     TaskItem? hypnoTask;
-    for (final t in _tasks) {
-      if (t.isHypno &&
-          (t.status == 'planned' ||
-              t.status == 'active' ||
-              t.status == 'paused')) {
-        hypnoTask = t;
+    for (final tsk in _tasks) {
+      if (tsk.isHypno &&
+          (tsk.status == 'planned' ||
+              tsk.status == 'active' ||
+              tsk.status == 'paused')) {
+        hypnoTask = tsk;
         break;
       }
     }
@@ -628,25 +763,25 @@ class _TodayScreenState extends State<TodayScreen> {
         hypnoTask != null ? hypnoTask.hypnoMemberIds.toSet() : <int>{};
 
     final dailyActiveRaw = _tasks
-        .where((t) =>
-            t.kind == 'daily' &&
-            (t.status == 'planned' ||
-                t.status == 'active' ||
-                t.status == 'paused') &&
-            !(t.id != null && hypnoMemberIds.contains(t.id)))
+        .where((tsk) =>
+            tsk.kind == 'daily' &&
+            (tsk.status == 'planned' ||
+                tsk.status == 'active' ||
+                tsk.status == 'paused') &&
+            !(tsk.id != null && hypnoMemberIds.contains(tsk.id)))
         .toList();
     final Map<String, TaskItem> dailyByCat = {};
-    for (final t in dailyActiveRaw) {
-      dailyByCat[t.category] = t;
+    for (final tsk in dailyActiveRaw) {
+      dailyByCat[tsk.category] = tsk;
     }
     final dailyActive = dailyByCat.values.toList();
 
     final active = _tasks
-        .where((t) =>
-            (t.status == 'active' || t.status == 'paused') &&
-            t.kind != 'daily' &&
-            !t.isHypno &&
-            !(t.id != null && hypnoMemberIds.contains(t.id)))
+        .where((tsk) =>
+            (tsk.status == 'active' || tsk.status == 'paused') &&
+            tsk.kind != 'daily' &&
+            !tsk.isHypno &&
+            !(tsk.id != null && hypnoMemberIds.contains(tsk.id)))
         .toList()
       ..sort((a, b) {
         final ab = a.isBeltOrBg ? 0 : 1;
@@ -655,22 +790,22 @@ class _TodayScreenState extends State<TodayScreen> {
       });
 
     final planned = _tasks
-        .where((t) =>
-            t.status == 'planned' &&
-            t.kind != 'daily' &&
-            !t.isHypno &&
-            !(t.id != null && hypnoMemberIds.contains(t.id)))
+        .where((tsk) =>
+            tsk.status == 'planned' &&
+            tsk.kind != 'daily' &&
+            !tsk.isHypno &&
+            !(tsk.id != null && hypnoMemberIds.contains(tsk.id)))
         .toList();
 
     final doneToday = _tasks
-        .where((t) =>
-            t.status == 'done' &&
-            (_isToday(t.createdAt) || _isToday(t.startedAt)))
+        .where((tsk) =>
+            tsk.status == 'done' &&
+            (_isToday(tsk.createdAt) || _isToday(tsk.startedAt)))
         .toList();
     final failedToday = _tasks
-        .where((t) =>
-            t.status == 'stopped' &&
-            (_isToday(t.createdAt) || _isToday(t.startedAt)))
+        .where((tsk) =>
+            tsk.status == 'stopped' &&
+            (_isToday(tsk.createdAt) || _isToday(tsk.startedAt)))
         .toList();
 
     return Scaffold(
@@ -690,7 +825,7 @@ class _TodayScreenState extends State<TodayScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Text(
-                      'Ошибка загрузки:\n$_error',
+                      _error!,
                       style: const TextStyle(color: Colors.red, fontSize: 16),
                       textAlign: TextAlign.center,
                     ),
@@ -707,9 +842,9 @@ class _TodayScreenState extends State<TodayScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Сегодня',
-                              style: TextStyle(
+                            Text(
+                              t('Сегодня'),
+                              style: const TextStyle(
                                 fontSize: 28,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -751,8 +886,8 @@ class _TodayScreenState extends State<TodayScreen> {
                                   ),
                                   Text(
                                     _isWorkMode
-                                        ? 'На работе'
-                                        : 'Свободное время',
+                                        ? t('На работе')
+                                        : t('Свободное время'),
                                     style: TextStyle(
                                       color: _isWorkMode
                                           ? Colors.orangeAccent
@@ -772,15 +907,17 @@ class _TodayScreenState extends State<TodayScreen> {
                                       fontSize: 13,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _sleepTimeText,
-                                    style: const TextStyle(
-                                      color: Color(0xFFC77DFF),
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.bold,
+                                  if (_sleepTimeText.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _sleepTimeText,
+                                      style: const TextStyle(
+                                        color: Color(0xFFC77DFF),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -798,25 +935,25 @@ class _TodayScreenState extends State<TodayScreen> {
                             _buildStatCube(
                               Icons.star,
                               '$_totalPoints',
-                              'Баллы',
+                              t('Баллы'),
                               const Color(0xFFC77DFF),
                             ),
                             _buildStatCube(
                               Icons.local_fire_department,
                               '$_streak',
-                              'Стрик',
+                              t('Стрик'),
                               const Color(0xFFFF7A59),
                             ),
                             _buildStatCube(
                               Icons.layers,
                               '${active.length + planned.length}/$_maxConcurrent',
-                              'Активно',
+                              t('Активно'),
                               const Color(0xFF9D4EDD),
                             ),
                             _buildStatCube(
                               Icons.inventory,
                               '${_inventory.length}',
-                              'Предметов',
+                              t('Предметов'),
                               const Color(0xFFC77DFF),
                             ),
                           ],
@@ -844,17 +981,17 @@ class _TodayScreenState extends State<TodayScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
-                                    Icon(
+                                    const Icon(
                                       Icons.warning_amber_rounded,
                                       color: Colors.amberAccent,
                                       size: 22,
                                     ),
-                                    SizedBox(width: 8),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      'Проверка пояса',
-                                      style: TextStyle(
+                                      t('Проверка пояса'),
+                                      style: const TextStyle(
                                         color: Color(0xFFC77DFF),
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
@@ -881,9 +1018,9 @@ class _TodayScreenState extends State<TodayScreen> {
                                       size: 16,
                                       color: Color(0xFFC77DFF),
                                     ),
-                                    label: const Text(
-                                      'Открыть',
-                                      style: TextStyle(
+                                    label: Text(
+                                      t('Открыть'),
+                                      style: const TextStyle(
                                         color: Color(0xFFC77DFF),
                                         fontWeight: FontWeight.w600,
                                       ),
@@ -896,9 +1033,9 @@ class _TodayScreenState extends State<TodayScreen> {
                           const SizedBox(height: 20),
                         ],
                         if (hypnoTask != null) ...[
-                          const Text(
-                            'ОСОБЫЕ',
-                            style: TextStyle(
+                          Text(
+                            t('ОСОБЫЕ'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                               color: Color(0xFFC77DFF),
@@ -909,72 +1046,72 @@ class _TodayScreenState extends State<TodayScreen> {
                           const SizedBox(height: 20),
                         ],
                         if (dailyActive.isNotEmpty) ...[
-                          const Text(
-                            'Ежедневные',
-                            style: TextStyle(
+                          Text(
+                            t('Ежедневные'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          ...dailyActive.map((t) => _buildTaskCard(t)),
+                          ...dailyActive.map((tsk) => _buildTaskCard(tsk)),
                           const SizedBox(height: 20),
                         ],
                         if (active.isNotEmpty) ...[
-                          const Text(
-                            'В процессе',
-                            style: TextStyle(
+                          Text(
+                            t('В процессе'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          ...active.map((t) => _buildTaskCard(t)),
+                          ...active.map((tsk) => _buildTaskCard(tsk)),
                           const SizedBox(height: 20),
                         ],
                         if (planned.isNotEmpty) ...[
-                          const Text(
-                            'Запланировано',
-                            style: TextStyle(
+                          Text(
+                            t('Запланировано'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          ...planned.map((t) => _buildTaskCard(t)),
+                          ...planned.map((tsk) => _buildTaskCard(tsk)),
                           const SizedBox(height: 20),
                         ],
                         if (doneToday.isNotEmpty) ...[
-                          const Text(
-                            'Выполнено',
-                            style: TextStyle(
+                          Text(
+                            t('Выполнено'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          ...doneToday.map((t) => _buildTaskCard(t)),
+                          ...doneToday.map((tsk) => _buildTaskCard(tsk)),
                           const SizedBox(height: 20),
                         ],
                         if (failedToday.isNotEmpty) ...[
-                          const Text(
-                            'Провалено',
-                            style: TextStyle(
+                          Text(
+                            t('Провалено'),
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                               color: Colors.redAccent,
                             ),
                           ),
                           const SizedBox(height: 10),
-                          ...failedToday.map((t) => _buildTaskCard(t)),
+                          ...failedToday.map((tsk) => _buildTaskCard(tsk)),
                         ],
                         if (_tasks.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.all(40),
+                          Padding(
+                            padding: const EdgeInsets.all(40),
                             child: Center(
                               child: Text(
-                                'Пусто. Нажми на кубик, чтобы сгенерировать задание.',
-                                style: TextStyle(color: Colors.grey),
+                                t('Пусто. Нажми на кубик, чтобы сгенерировать задание.'),
+                                style: const TextStyle(color: Colors.grey),
                                 textAlign: TextAlign.center,
                               ),
                             ),
@@ -988,12 +1125,13 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _buildHypnoCard(TaskItem hypno) {
+    final t = AppLocale.instance.t;
     final memberIds = hypno.hypnoMemberIds;
     final members = <TaskItem>[];
     for (final id in memberIds) {
-      for (final t in _tasks) {
-        if (t.id == id) {
-          members.add(t);
+      for (final tsk in _tasks) {
+        if (tsk.id == id) {
+          members.add(tsk);
           break;
         }
       }
@@ -1050,20 +1188,20 @@ class _TodayScreenState extends State<TodayScreen> {
             const SizedBox(height: 6),
             Text(
               isActive
-                  ? 'Идёт погружение — нажми, чтобы открыть'
-                  : 'Нажми, чтобы настроить и начать',
+                  ? t('Идёт погружение — нажми, чтобы открыть')
+                  : t('Нажми, чтобы настроить и начать'),
               style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 10),
             if (members.isEmpty && !belt)
-              const Text(
-                'Пока пусто — добавь таски перед стартом',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+              Text(
+                t('Пока пусто — добавь таски перед стартом'),
+                style: const TextStyle(fontSize: 12, color: Colors.grey),
               )
             else ...[
-              const Text(
-                'В гипнозе:',
-                style: TextStyle(
+              Text(
+                t('В гипнозе:'),
+                style: const TextStyle(
                   fontSize: 13,
                   color: Color(0xFFE0C3FC),
                   fontWeight: FontWeight.w600,
@@ -1071,16 +1209,16 @@ class _TodayScreenState extends State<TodayScreen> {
               ),
               const SizedBox(height: 6),
               if (belt)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 4),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
                   child: Row(
                     children: [
-                      Icon(Icons.lock_outline,
+                      const Icon(Icons.lock_outline,
                           size: 14, color: Color(0xFFC77DFF)),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
-                        'Пояс верности',
-                        style: TextStyle(
+                        t('Пояс верности'),
+                        style: const TextStyle(
                             fontSize: 13, color: Color(0xFFE0C3FC)),
                       ),
                     ],
@@ -1205,6 +1343,7 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   Widget _buildTaskCard(TaskItem task) {
+    final t = AppLocale.instance.t;
     final isActive = task.status == 'active' || task.status == 'paused';
     final isDone = task.status == 'done';
     final isFailed = task.status == 'stopped';
@@ -1289,11 +1428,11 @@ class _TodayScreenState extends State<TodayScreen> {
                       task.status == 'active' &&
                       task.checkCondition != null &&
                       task.checkCondition!.isNotEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 3),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3),
                       child: Text(
-                        'Требуется фото-отчёт',
-                        style: TextStyle(
+                        t('Требуется фото-отчёт'),
+                        style: const TextStyle(
                           fontSize: 11,
                           color: Colors.redAccent,
                           fontWeight: FontWeight.w600,
