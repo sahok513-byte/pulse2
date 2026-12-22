@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:home_widget/home_widget.dart';
+import 'app_locale.dart';
 import 'database.dart';
 import 'models.dart';
 
@@ -34,6 +35,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
   }
 
+  String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  int _toMin(String s) {
+    final p = s.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+
+  ScheduleShift? _shiftOf(String dateStr) {
+    for (final s in _shifts) {
+      if (s.date == dateStr) return s;
+    }
+    return null;
+  }
+
   Future<void> _updateWidgetData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -42,14 +58,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       final tomorrow = now.add(const Duration(days: 1));
       final tomorrowStr = DateFormat('yyyy-MM-dd').format(tomorrow);
       final t = shifts.firstWhere(
-        (s) => s.date == tomorrowStr,
+            (s) => s.date == tomorrowStr,
         orElse: () => ScheduleShift(date: tomorrowStr, isDayOff: true),
       );
 
-      String nextShift = 'Выходной';
+      String nextShift = AppLocale.instance.t('Выходной');
       String sleepTime = '—';
       if (!t.isDayOff && t.shiftStart != null) {
-        nextShift = 'смена ${t.shiftStart!.substring(0, 5)}';
+        nextShift = '${t.shiftStart!.substring(0, 5)}';
         final sleepHours = prefs.getInt('sleep_hours') ?? 8;
         final prepMin = prefs.getInt('prep_minutes') ?? 60;
         final p = t.shiftStart!.split(':');
@@ -173,9 +189,74 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
-  Future<void> _applyPattern(String pattern) async {
-    final start = _currentMonth;
-    final end = DateTime(start.year, start.month + 1, 0);
+  Future<void> _applyPatternWithDialog(String pattern) async {
+    final startCtrl = TextEditingController(text: '09:00');
+    final endCtrl = TextEditingController(text: '18:00');
+    final result = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF16161A),
+        title: Text('Шаблон $pattern'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: startCtrl,
+              decoration: const InputDecoration(
+                  labelText: 'Начало смены',
+                  labelStyle: TextStyle(color: Colors.grey)),
+              onTap: () async {
+                final t = await showTimePicker(
+                    context: ctx,
+                    initialTime: const TimeOfDay(hour: 9, minute: 0));
+                if (t != null) {
+                  startCtrl.text =
+                      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                }
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: endCtrl,
+              decoration: const InputDecoration(
+                  labelText: 'Конец смены',
+                  labelStyle: TextStyle(color: Colors.grey)),
+              onTap: () async {
+                final t = await showTimePicker(
+                    context: ctx,
+                    initialTime: const TimeOfDay(hour: 18, minute: 0));
+                if (t != null) {
+                  endCtrl.text =
+                      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                }
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF9D4EDD),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(
+                ctx, {'start': startCtrl.text, 'end': endCtrl.text}),
+            child: const Text('Применить'),
+          ),
+        ],
+      ),
+    );
+    if (result == null) return;
+    await _applyPattern(pattern,
+        start: result['start']!, end: result['end']!);
+  }
+
+  Future<void> _applyPattern(String pattern,
+      {String start = '09:00', String end = '18:00'}) async {
+    final startM = _currentMonth;
+    final endM = DateTime(startM.year, startM.month + 1, 0);
     List<int> workDays;
     switch (pattern) {
       case '5/2':
@@ -194,8 +275,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         workDays = [1, 1, 1, 1, 1, 0, 0];
     }
     int dayCounter = 0;
-    for (int d = 1; d <= end.day; d++) {
-      final date = DateTime(start.year, start.month, d);
+    for (int d = 1; d <= endM.day; d++) {
+      final date = DateTime(startM.year, startM.month, d);
       bool isWork;
       if (pattern == '5/2') {
         isWork = date.weekday <= 5;
@@ -203,9 +284,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         isWork = workDays[dayCounter % workDays.length] == 1;
         dayCounter++;
       }
-      final dateStr = DateFormat('yyyy-MM-dd').format(date);
-      await _saveShift(
-          dateStr, isWork ? '09:00' : null, isWork ? '18:00' : null, !isWork);
+      final dateStr = _fmtDate(date);
+      await _saveShift(dateStr, isWork ? start : null, isWork ? end : null, !isWork);
     }
     await _loadSchedule();
     await _updateWidgetData();
@@ -215,8 +295,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final daysInMonth =
         DateTime(_currentMonth.year, _currentMonth.month + 1, 0).day;
     for (int d = 1; d <= daysInMonth; d++) {
-      _selectedDates.add(DateFormat('yyyy-MM-dd')
-          .format(DateTime(_currentMonth.year, _currentMonth.month, d)));
+      _selectedDates.add(_fmtDate(DateTime(
+          _currentMonth.year, _currentMonth.month, d)));
     }
   }
 
@@ -367,7 +447,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               label: Text(p),
                               backgroundColor: const Color(0xFF16161A),
                               labelStyle: const TextStyle(color: Colors.white),
-                              onPressed: () => _applyPattern(p),
+                              onPressed: () => _applyPatternWithDialog(p),
                             ),
                           )),
                     ],
@@ -403,14 +483,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       final day = index - (firstWeekday - 1) + 1;
                       final date = DateTime(
                           _currentMonth.year, _currentMonth.month, day);
-                      final dateStr = DateFormat('yyyy-MM-dd').format(date);
-                      final shift = _shifts.firstWhere(
-                        (s) => s.date == dateStr,
-                        orElse: () => ScheduleShift(date: dateStr),
-                      );
+                      final dateStr = _fmtDate(date);
+                      final shift = _shiftOf(dateStr) ??
+                          ScheduleShift(date: dateStr);
                       final isToday = date.day == DateTime.now().day &&
                           date.month == DateTime.now().month &&
                           date.year == DateTime.now().year;
+
+                      final prevDate = date.subtract(const Duration(days: 1));
+                      final prevShift = _shiftOf(_fmtDate(prevDate));
+                      final hasNightContinuation = prevShift != null &&
+                          !prevShift.isDayOff &&
+                          prevShift.shiftStart != null &&
+                          prevShift.shiftEnd != null &&
+                          _toMin(prevShift.shiftEnd!) <
+                              _toMin(prevShift.shiftStart!);
 
                       return GestureDetector(
                         onLongPress: () {
@@ -481,6 +568,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                   shift.shiftStart!.substring(0, 5),
                                   style: const TextStyle(
                                       color: Colors.white, fontSize: 9),
+                                ),
+                              if (hasNightContinuation)
+                                Text(
+                                  'до ${prevShift!.shiftEnd!.substring(0, 5)}',
+                                  style: const TextStyle(
+                                      color: Color(0xFFC77DFF), fontSize: 8),
                                 ),
                             ],
                           ),
