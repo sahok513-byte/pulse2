@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_icon_service.dart';
+import 'app_locale.dart';
 import 'challeng_engine.dart';
 import 'database.dart';
 import 'hypno_words_screen.dart';
 import 'reports_history_screen.dart';
 import 'schedule_screen.dart';
+import 'services.dart';
 import 'stats_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -34,6 +36,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _hypnoVoiceEnabled = true;
   double _hypnoVoiceRate = 0.9;
   double _hypnoVoicePitch = 0.9;
+  String _notificationProfile = 'lark';
+  bool _randomPingsEnabled = true;
+  int _randomPingsPerDay = 4;
   Set<String> _disabled = {};
 
   bool _challengBody = true;
@@ -131,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     {'key': 'breast_forms', 'title': 'Накладная грудь'},
     {'key': 'collar', 'title': 'Ошейник'},
     {'key': 'blindfold', 'title': 'Повязка на глаза'},
-    {'key': 'cuffs', 'title': 'Манжеты'},
+    {'key': 'cuffs', 'title': 'Наручники'},
     {'key': 'walk_plug', 'title': 'Прогулка с пробкой'},
     {'key': 'walk_heels', 'title': 'Прогулка на каблуках'},
     {'key': 'walk_skirt', 'title': 'Прогулка в юбке'},
@@ -169,6 +174,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _hypnoVoiceEnabled = prefs.getBool('hypno_voice_enabled') ?? true;
       _hypnoVoiceRate = prefs.getDouble('hypno_voice_rate') ?? 0.9;
       _hypnoVoicePitch = prefs.getDouble('hypno_voice_pitch') ?? 0.9;
+      _notificationProfile = prefs.getString('notification_profile') ?? 'lark';
+      _randomPingsEnabled = prefs.getBool('random_pings_enabled') ?? true;
+      _randomPingsPerDay = prefs.getInt('random_pings_per_day') ?? 4;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
 
       _challengBody = prefs.getBool('challeng_body_inscription') ?? true;
@@ -187,6 +195,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value is bool) await prefs.setBool(key, value);
     if (value is int) await prefs.setInt(key, value);
     if (value is double) await prefs.setDouble(key, value);
+  }
+
+  Future<void> _setNotificationProfile(String profile) async {
+    setState(() => _notificationProfile = profile);
+    await _save('notification_profile', profile);
+    await applyNotificationProfile();
+    final prefs = await SharedPreferences.getInstance();
+    await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
+    await scheduleRandomPings();
+  }
+
+  Future<void> _updateRandomPings() async {
+    await _save('random_pings_enabled', _randomPingsEnabled);
+    await _save('random_pings_per_day', _randomPingsPerDay);
+    await scheduleRandomPings();
   }
 
   Future<void> _toggleCategory(String key) async {
@@ -310,6 +333,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) return const Center(child: CircularProgressIndicator());
+    final t = AppLocale.instance.t;
     final enabledCount = _categories.length - _disabled.length;
     final totalPlaces =
         ChallengEngine.basePlaces.length + ChallengEngine.extremePlaces.length;
@@ -320,9 +344,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 110),
         children: [
-          const Text(
-            'Настройки',
-            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          Text(
+            t('Настройки'),
+            style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
           InkWell(
@@ -370,6 +394,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
+          _sectionTitle(t('Язык')),
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('Русский'),
+                  selected: AppLocale.instance.lang == 'ru',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => AppLocale.instance.setLang('ru'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('Українська'),
+                  selected: AppLocale.instance.lang == 'uk',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => AppLocale.instance.setLang('uk'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('English'),
+                  selected: AppLocale.instance.lang == 'en',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => AppLocale.instance.setLang('en'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('Deutsch'),
+                  selected: AppLocale.instance.lang == 'de',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => AppLocale.instance.setLang('de'),
+                ),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white10),
           _sectionTitle('Приватность'),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -843,6 +912,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(color: Colors.white10),
           _sectionTitle('Безопасность и уведомления'),
+          const Text(
+            'Профиль',
+            style: TextStyle(fontSize: 13, color: Colors.grey),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('Сова'),
+                  selected: _notificationProfile == 'owl',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => _setNotificationProfile('owl'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Text('Жаворонок'),
+                  selected: _notificationProfile == 'lark',
+                  selectedColor: const Color(0xFF5B2E7F),
+                  onSelected: (_) => _setNotificationProfile('lark'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Случайные напоминания'),
+            subtitle: const Text(
+              'Разные фразы в течение дня',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+            value: _randomPingsEnabled,
+            activeColor: const Color(0xFF9D4EDD),
+            onChanged: (v) {
+              setState(() => _randomPingsEnabled = v);
+              _updateRandomPings();
+            },
+          ),
+          _sliderTile(
+            title: 'Напоминаний в день',
+            valueLabel: '$_randomPingsPerDay',
+            icon: Icons.notifications_active_outlined,
+            value: _randomPingsPerDay.toDouble(),
+            min: 1,
+            max: 10,
+            divisions: 9,
+            onChanged: (v) {
+              setState(() => _randomPingsPerDay = v.round());
+              _updateRandomPings();
+            },
+          ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Чекбокс безопасности'),
@@ -862,13 +985,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             title: const Text('Вечернее напоминание'),
             subtitle: Text(
               'Каждый день в $_notifHour:00',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             value: _notifEnabled,
             activeColor: const Color(0xFF9D4EDD),
-            onChanged: (v) {
+            onChanged: (v) async {
               setState(() => _notifEnabled = v);
-              _save('notif_enabled', v);
+              await _save('notif_enabled', v);
+              if (v) {
+                await scheduleDailyReminder(_notifHour);
+                await scheduleRandomPings();
+              }
             },
           ),
           _sliderTile(
@@ -879,9 +1006,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             min: 18,
             max: 23,
             divisions: 5,
-            onChanged: (v) {
+            onChanged: (v) async {
               setState(() => _notifHour = v.round());
-              _save('notif_hour', v.round());
+              await _save('notif_hour', v.round());
+              if (_notifEnabled) {
+                await scheduleDailyReminder(_notifHour);
+              }
             },
           ),
         ],
