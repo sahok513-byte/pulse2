@@ -49,28 +49,28 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   Future<bool> _confirm(String title, int price) async {
     return await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF16161A),
-        title: Text(title),
-        content: Text('Списать $price баллов?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Отмена',
-                style: TextStyle(color: Colors.grey)),
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF16161A),
+            title: Text(title),
+            content: Text('Списать $price баллов?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Отмена',
+                    style: TextStyle(color: Colors.grey)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF9D4EDD),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Купить'),
+              ),
+            ],
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF9D4EDD),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Купить'),
-          ),
-        ],
-      ),
-    ) ??
+        ) ??
         false;
   }
 
@@ -78,30 +78,45 @@ class _RewardsScreenState extends State<RewardsScreen> {
     showTopToast(context, text, icon: Icons.card_giftcard);
   }
 
+  String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  int _toMin(String s) {
+    final p = s.split(':');
+    return int.parse(p[0]) * 60 + int.parse(p[1]);
+  }
+
   Future<bool> _isAtWorkNow(SharedPreferences prefs) async {
     if (!(prefs.getBool('work_mode') ?? true)) return false;
     final now = DateTime.now();
-    final todayStr =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
     final shifts = await DatabaseHelper.instance.getSchedule();
-    final shift = shifts.firstWhere(
-      (s) => s.date == todayStr,
-      orElse: () => ScheduleShift(date: todayStr, isDayOff: true),
-    );
-    if (shift.isDayOff ||
-        shift.shiftStart == null ||
-        shift.shiftEnd == null) {
-      return false;
+    for (int i = 0; i <= 1; i++) {
+      final d = now.subtract(Duration(days: i));
+      final ds = _fmtDate(d);
+      ScheduleShift? s;
+      for (final x in shifts) {
+        if (x.date == ds) {
+          s = x;
+          break;
+        }
+      }
+      if (s == null ||
+          s.isDayOff ||
+          s.shiftStart == null ||
+          s.shiftEnd == null) {
+        continue;
+      }
+      final sMin = _toMin(s.shiftStart!);
+      final eMin = _toMin(s.shiftEnd!);
+      final nMin = now.hour * 60 + now.minute;
+      if (eMin >= sMin) {
+        if (i == 0 && nMin >= sMin && nMin <= eMin) return true;
+      } else {
+        if (i == 0 && nMin >= sMin) return true;
+        if (i == 1 && nMin <= eMin) return true;
+      }
     }
-    int toMin(String s) {
-      final p = s.split(':');
-      return int.parse(p[0]) * 60 + int.parse(p[1]);
-    }
-    final start = toMin(shift.shiftStart!);
-    final end = toMin(shift.shiftEnd!);
-    final nowMin = now.hour * 60 + now.minute;
-    if (end >= start) return nowMin >= start && nowMin <= end;
-    return nowMin >= start || nowMin <= end;
+    return false;
   }
 
   Future<void> _buyReroll() async {
@@ -268,8 +283,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     if (!await _confirm('Пропуск ежедневки', 40)) return;
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
-    final today =
-        '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    final today = _fmtDate(now);
     await prefs.setString('daily_skip', today);
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: 0,
