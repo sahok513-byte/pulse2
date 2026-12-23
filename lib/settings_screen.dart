@@ -9,6 +9,7 @@ import 'reports_history_screen.dart';
 import 'schedule_screen.dart';
 import 'services.dart';
 import 'stats_screen.dart';
+import 'top_toast.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -39,6 +40,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _notificationProfile = 'lark';
   bool _randomPingsEnabled = true;
   int _randomPingsPerDay = 4;
+  int _activeStart = 8;
+  int _activeEnd = 23;
+  int _quietStart = 0;
+  int _quietEnd = 7;
+  bool _notifPermitted = true;
+  int _scheduledPings = 0;
   Set<String> _disabled = {};
 
   bool _challengBody = true;
@@ -156,6 +163,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
     final placesList = prefs.getStringList('challeng_disabled_places');
+    final permitted = await isNotificationPermissionGranted();
+    final pings = await countScheduledPings();
+    if (!mounted) return;
     setState(() {
       _taskPreset = prefs.getString('task_preset') ?? 'max';
       _maxTasks = prefs.getInt('max_tasks') ?? 5;
@@ -177,6 +187,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _notificationProfile = prefs.getString('notification_profile') ?? 'lark';
       _randomPingsEnabled = prefs.getBool('random_pings_enabled') ?? true;
       _randomPingsPerDay = prefs.getInt('random_pings_per_day') ?? 4;
+      _activeStart = prefs.getInt('active_hours_start') ?? 8;
+      _activeEnd = prefs.getInt('active_hours_end') ?? 23;
+      _quietStart = prefs.getInt('quiet_hours_start') ?? 0;
+      _quietEnd = prefs.getInt('quiet_hours_end') ?? 7;
+      _notifPermitted = permitted;
+      _scheduledPings = pings;
       _disabled = (prefs.getStringList('disabled_task_types') ?? []).toSet();
 
       _challengBody = prefs.getBool('challeng_body_inscription') ?? true;
@@ -197,6 +213,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (value is double) await prefs.setDouble(key, value);
   }
 
+  Future<void> _refreshNotifStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final permitted = await isNotificationPermissionGranted();
+    final pings = await countScheduledPings();
+    if (!mounted) return;
+    setState(() {
+      _activeStart = prefs.getInt('active_hours_start') ?? 8;
+      _activeEnd = prefs.getInt('active_hours_end') ?? 23;
+      _quietStart = prefs.getInt('quiet_hours_start') ?? 0;
+      _quietEnd = prefs.getInt('quiet_hours_end') ?? 7;
+      _notifPermitted = permitted;
+      _scheduledPings = pings;
+    });
+  }
+
   Future<void> _setNotificationProfile(String profile) async {
     setState(() => _notificationProfile = profile);
     await _save('notification_profile', profile);
@@ -204,12 +235,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     await scheduleDailyReminder(prefs.getInt('notif_hour') ?? 21);
     await scheduleRandomPings();
+    await _refreshNotifStatus();
+    if (!mounted) return;
+    final label = profile == 'owl' ? 'Сова' : 'Жаворонок';
+    showTopToast(
+      context,
+      _notifPermitted
+          ? '$label · запланировано: $_scheduledPings'
+          : '$label сохранён, но уведомления запрещены',
+      icon: Icons.notifications_active,
+    );
   }
 
   Future<void> _updateRandomPings() async {
     await _save('random_pings_enabled', _randomPingsEnabled);
     await _save('random_pings_per_day', _randomPingsPerDay);
     await scheduleRandomPings();
+    await _refreshNotifStatus();
   }
 
   Future<void> _toggleCategory(String key) async {
@@ -329,6 +371,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (min >= 60) return '${(min / 60).round()} ч';
     return '$min мин';
   }
+
+  String _fmtHour(int h) => '${h.toString().padLeft(2, '0')}:00';
 
   @override
   Widget build(BuildContext context) {
@@ -912,6 +956,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const Divider(color: Colors.white10),
           _sectionTitle('Безопасность и уведомления'),
+          if (!_notifPermitted)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2A1414),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.6)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Colors.redAccent, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Уведомления запрещены в системе — напоминания не придут',
+                      style: TextStyle(fontSize: 12, color: Colors.redAccent),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const Text(
             'Профиль',
             style: TextStyle(fontSize: 13, color: Colors.grey),
@@ -919,24 +985,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Text('Сова'),
-                  selected: _notificationProfile == 'owl',
-                  selectedColor: const Color(0xFF5B2E7F),
-                  onSelected: (_) => _setNotificationProfile('owl'),
-                ),
-              ),
+              _profileChip('owl', 'Сова', Icons.nights_stay_outlined),
               const SizedBox(width: 10),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Text('Жаворонок'),
-                  selected: _notificationProfile == 'lark',
-                  selectedColor: const Color(0xFF5B2E7F),
-                  onSelected: (_) => _setNotificationProfile('lark'),
-                ),
-              ),
+              _profileChip('lark', 'Жаворонок', Icons.wb_sunny_outlined),
             ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF16161A),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Активные часы: ${_fmtHour(_activeStart)}–${_fmtHour(_activeEnd)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Тихие часы: ${_fmtHour(_quietStart)}–${_fmtHour(_quietEnd)}',
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Запланировано пинков: $_scheduledPings',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: _scheduledPings > 0
+                        ? const Color(0xFFC77DFF)
+                        : Colors.orangeAccent,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           SwitchListTile(
@@ -995,6 +1081,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               if (v) {
                 await scheduleDailyReminder(_notifHour);
                 await scheduleRandomPings();
+                await _refreshNotifStatus();
               }
             },
           ),
@@ -1015,6 +1102,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _profileChip(String key, String label, IconData icon) {
+    final selected = _notificationProfile == key;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _setNotificationProfile(key),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF5B2E7F) : const Color(0xFF222228),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: selected ? const Color(0xFF9D4EDD) : Colors.white12,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon,
+                  size: 16,
+                  color: selected ? Colors.white : Colors.grey),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: selected ? Colors.white : Colors.grey,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
