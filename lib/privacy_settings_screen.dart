@@ -122,7 +122,6 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
         body: Center(child: CircularProgressIndicator()),
       );
     }
-
     return Scaffold(
       backgroundColor: const Color(0xFF0F0F13),
       appBar: AppBar(
@@ -136,7 +135,6 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
             iconKey: 'app_icon',
             title: 'Иконка приложения',
             subtitle: _appIconLabel(),
-            trailing: const Icon(Icons.chevron_right, color: Colors.grey),
             onTap: _showIconPicker,
           ),
           const SizedBox(height: 12),
@@ -172,7 +170,6 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
     required String iconKey,
     required String title,
     required String subtitle,
-    required Widget trailing,
     required VoidCallback onTap,
   }) {
     return InkWell(
@@ -208,7 +205,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
                 ],
               ),
             ),
-            trailing,
+            const Icon(Icons.chevron_right, color: Colors.grey),
           ],
         ),
       ),
