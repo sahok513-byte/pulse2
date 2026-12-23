@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PinLockScreen extends StatefulWidget {
   final String pin;
@@ -12,8 +14,101 @@ class PinLockScreen extends StatefulWidget {
 class _PinLockScreenState extends State<PinLockScreen> {
   String _entered = '';
   bool _error = false;
+  int _failCount = 0;
+  int _lockedUntilMs = 0;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadState();
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _loadState() async {
+    final prefs = await SharedPreferences.getInstance();
+    final fails = prefs.getInt('pin_fail_count') ?? 0;
+    final lock = prefs.getInt('pin_lock_until') ?? 0;
+    if (!mounted) return;
+    setState(() {
+      _failCount = fails;
+      _lockedUntilMs = lock;
+    });
+    if (lock > DateTime.now().millisecondsSinceEpoch) _startTicker();
+  }
+
+  void _startTicker() {
+    _ticker?.cancel();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (DateTime.now().millisecondsSinceEpoch >= _lockedUntilMs) {
+        _ticker?.cancel();
+        setState(() {
+          _lockedUntilMs = 0;
+          _error = false;
+        });
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  bool get _isLocked => _lockedUntilMs > DateTime.now().millisecondsSinceEpoch;
+
+  int get _lockRemainingSec {
+    if (!_isLocked) return 0;
+    return ((_lockedUntilMs - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
+  }
+
+  String _fmtLock() {
+    final s = _lockRemainingSec;
+    final m = s ~/ 60;
+    final r = s % 60;
+    return '${m.toString().padLeft(2, '0')}:${r.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _onWrong() async {
+    final prefs = await SharedPreferences.getInstance();
+    final newFails = _failCount + 1;
+    await prefs.setInt('pin_fail_count', newFails);
+    if (newFails >= 5) {
+      final secs = newFails >= 10 ? 300 : (newFails >= 8 ? 120 : 60);
+      final until = DateTime.now().millisecondsSinceEpoch + secs * 1000;
+      await prefs.setInt('pin_lock_until', until);
+      if (mounted) {
+        setState(() {
+          _failCount = newFails;
+          _lockedUntilMs = until;
+          _entered = '';
+          _error = false;
+        });
+        _startTicker();
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _failCount = newFails;
+          _error = true;
+          _entered = '';
+        });
+      }
+    }
+  }
+
+  Future<void> _onCorrect() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('pin_fail_count');
+    await prefs.remove('pin_lock_until');
+    widget.onUnlocked();
+  }
 
   void _tap(String d) {
+    if (_isLocked) return;
     if (_entered.length >= 4) return;
     setState(() {
       _entered += d;
@@ -21,21 +116,19 @@ class _PinLockScreenState extends State<PinLockScreen> {
     });
     if (_entered.length == 4) {
       if (_entered == widget.pin) {
-        widget.onUnlocked();
+        _onCorrect();
       } else {
-        setState(() => _error = true);
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (mounted) setState(() { _entered = ''; _error = false; });
-        });
+        _onWrong();
       }
     }
   }
 
   Widget _key(String label, {IconData? icon, VoidCallback? onTap}) {
+    final locked = _isLocked;
     return Padding(
       padding: const EdgeInsets.all(6),
       child: InkWell(
-        onTap: onTap,
+        onTap: locked ? null : onTap,
         borderRadius: BorderRadius.circular(40),
         child: Container(
           width: 68,
@@ -47,8 +140,11 @@ class _PinLockScreenState extends State<PinLockScreen> {
           ),
           child: Center(
             child: icon != null
-                ? Icon(icon, color: Colors.white)
-                : Text(label, style: const TextStyle(fontSize: 24, color: Colors.white)),
+                ? Icon(icon, color: locked ? Colors.white24 : Colors.white)
+                : Text(label,
+                    style: TextStyle(
+                        fontSize: 24,
+                        color: locked ? Colors.white24 : Colors.white)),
           ),
         ),
       ),
@@ -57,22 +153,48 @@ class _PinLockScreenState extends State<PinLockScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final locked = _isLocked;
     return Scaffold(
       backgroundColor: const Color(0xFF0F0F13),
       body: SafeArea(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.lock_outline, color: Color(0xFF9D4EDD), size: 48),
+            Icon(
+              locked ? Icons.lock : Icons.lock_outline,
+              color: locked ? Colors.orangeAccent : const Color(0xFF9D4EDD),
+              size: 48,
+            ),
             const SizedBox(height: 16),
             Text(
-              _error ? 'Неверный PIN' : 'Введите PIN',
+              locked
+                  ? 'Заблокировано'
+                  : (_error ? 'Неверный PIN' : 'Введите PIN'),
               style: TextStyle(
-                color: _error ? Colors.redAccent : Colors.grey,
+                color: locked
+                    ? Colors.orangeAccent
+                    : (_error ? Colors.redAccent : Colors.grey),
                 fontSize: 16,
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 8),
+            if (locked)
+              Text(
+                'Попробуйте через ${_fmtLock()}',
+                style: const TextStyle(
+                  color: Colors.orangeAccent,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              )
+            else if (_failCount > 0)
+              Text(
+                'Осталось попыток: ${5 - _failCount}',
+                style: const TextStyle(color: Colors.grey, fontSize: 12),
+              )
+            else
+              const SizedBox(height: 16),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -87,7 +209,9 @@ class _PinLockScreenState extends State<PinLockScreen> {
                           ? const Color(0xFF9D4EDD)
                           : Colors.white.withValues(alpha: 0.15),
                       border: Border.all(
-                        color: _error ? Colors.redAccent : const Color(0xFF9D4EDD),
+                        color: _error
+                            ? Colors.redAccent
+                            : const Color(0xFF9D4EDD),
                       ),
                     ),
                   ),
@@ -112,7 +236,8 @@ class _PinLockScreenState extends State<PinLockScreen> {
                 _key('0', onTap: () => _tap('0')),
                 _key('', icon: Icons.backspace_outlined, onTap: () {
                   if (_entered.isNotEmpty) {
-                    setState(() => _entered = _entered.substring(0, _entered.length - 1));
+                    setState(() => _entered =
+                        _entered.substring(0, _entered.length - 1));
                   }
                 }),
               ],
@@ -124,7 +249,6 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 }
 
-/// Диалог установки PIN: ввод → подтверждение. Возвращает PIN или null.
 Future<String?> showPinSetup(BuildContext context) {
   return showDialog<String>(
     context: context,
