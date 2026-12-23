@@ -330,3 +330,28 @@ Future<void> checkAchievements() async {
     await db.unlockAchievement('speedrunner');
   }
 }
+Future<bool> isNotificationPermissionGranted() async {
+  try {
+    final android = _notif.resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin>();
+    if (android != null) {
+      return await android.areNotificationsEnabled() ?? false;
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<int> countScheduledPings() async {
+  try {
+    final pending = await _notif.pendingNotificationRequests();
+    int count = 0;
+    for (final p in pending) {
+      if (p.id >= 100 && p.id < 110) count++;
+    }
+    return count;
+  } catch (_) {
+    return 0;
+  }
+}
