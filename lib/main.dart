@@ -1,6 +1,7 @@
 import 'top_toast.dart';
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -184,27 +185,27 @@ class _MainScreenState extends State<MainScreen> {
             NavigationDestination(
               icon: const Icon(Icons.today_outlined),
               selectedIcon: const Icon(Icons.today),
-              label: t('tab_today'),
+              label: t('Сегодня'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.book_outlined),
               selectedIcon: const Icon(Icons.book),
-              label: t('tab_diary'),
+              label: t('Дневник'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.checkroom_outlined),
               selectedIcon: const Icon(Icons.checkroom),
-              label: t('tab_inventory'),
+              label: t('Гардероб'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.redeem_outlined),
               selectedIcon: const Icon(Icons.redeem),
-              label: t('tab_rewards'),
+              label: t('Награды'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.settings_outlined),
               selectedIcon: const Icon(Icons.settings),
-              label: t('tab_settings'),
+              label: t('Настройки'),
             ),
           ],
         ),
@@ -243,7 +244,8 @@ class _TodayScreenState extends State<TodayScreen> {
   void initState() {
     super.initState();
     _loadAll();
-    _uiTicker = Timer.periodic(const Duration(seconds: 30), (_) {
+    _uiTicker = Timer.periodic(const Duration(seconds: 30), (_) async {
+      await _syncBeltFromDb();
       if (mounted) setState(() {});
     });
   }
@@ -386,6 +388,118 @@ class _TodayScreenState extends State<TodayScreen> {
     return '${t.tf('Лечь: {time}', {'time': '$hh:$mm'})} · ${t.tf('Встать: {time}', {'time': '$whh:$wmm'})}';
   }
 
+  Future<List<TaskItem>> _syncBelt(
+      List<TaskItem> tasks, SharedPreferences prefs) async {
+    final intervalMin = prefs.getInt('check_interval_min') ?? 1440;
+    final intervalSec = intervalMin * 60;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final disabledList = prefs.getStringList('challeng_disabled_places');
+    final disabledPlaces = disabledList != null
+        ? disabledList.toSet()
+        : ChallengEngine.defaultDisabledPlaces();
+    final allowBody = prefs.getBool('challeng_body_inscription') ?? true;
+    final allowFace = prefs.getBool('challeng_face') ?? false;
+    final rng = Random();
+    bool changed = false;
+    bool missedTime = false;
+    bool missedPenalty = false;
+
+    for (final t in tasks) {
+      if (!t.isBeltOrBg || t.id == null) continue;
+      if (t.status != 'active' && t.status != 'paused') continue;
+      final updates = <String, dynamic>{};
+
+      if (t.checkIntervalSec != intervalSec) {
+        updates['check_interval_sec'] = intervalSec;
+        updates['check_condition'] = null;
+        updates['check_deadline'] = null;
+        updates['check_rerolls_left'] = ChallengEngine.maxRerolls;
+        if (t.status == 'active') {
+          updates['last_check_at'] = nowMs;
+        }
+      } else if (t.status == 'active') {
+        if (t.checkOverdue) {
+          if (rng.nextBool()) {
+            await DatabaseHelper.instance.extendTask(t.id!, 86400, 0);
+            missedTime = true;
+          } else {
+            await DatabaseHelper.instance.addPointsLog(PointsLog(
+              taskId: t.id!,
+              delta: -100,
+              reason: 'check_missed',
+              timestamp: nowMs,
+            ));
+            missedPenalty = true;
+          }
+          updates['check_condition'] = null;
+          updates['check_deadline'] = null;
+          updates['check_rerolls_left'] = ChallengEngine.maxRerolls;
+          updates['last_check_at'] = nowMs;
+          updates['missed_checks'] = (t.missedChecks ?? 0) + 1;
+        } else if (t.beltCheckDue) {
+          final inventory = await DatabaseHelper.instance.getItems();
+          final cond = ChallengEngine.generate(
+            disabledPlaces: disabledPlaces,
+            allowBodyInscription: allowBody,
+            allowFace: allowFace,
+            inventory: inventory,
+          );
+          if (cond != null) {
+            updates['check_condition'] = cond.toJson();
+            updates['check_deadline'] = ChallengEngine.initialDeadline(nowMs);
+            updates['check_rerolls_left'] = ChallengEngine.maxRerolls;
+          }
+        }
+      }
+
+      if (updates.isNotEmpty) {
+        await DatabaseHelper.instance.updateTask(t.id!, updates);
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      final fresh = await DatabaseHelper.instance.getTasks();
+      for (final t in fresh) {
+        if (t.isBeltOrBg && t.id != null) {
+          if (t.status == 'active' || t.status == 'paused') {
+            await scheduleBeltCheckReminder(t);
+          } else {
+            await cancelBeltCheckReminder(t.id!);
+          }
+        }
+      }
+      if (missedTime || missedPenalty) {
+        Future.delayed(Duration.zero, () {
+          if (!mounted) return;
+          if (missedTime) {
+            showTopToast(
+              context,
+              AppLocale.instance.t('Пропущена проверка пояса: +24 ч носки'),
+              icon: Icons.warning_amber,
+            );
+          }
+          if (missedPenalty) {
+            showTopToast(
+              context,
+              AppLocale.instance.t('Пропущена проверка пояса: −100 ⭐'),
+              icon: Icons.warning_amber,
+            );
+          }
+        });
+      }
+      return fresh;
+    }
+    return tasks;
+  }
+
+  Future<void> _syncBeltFromDb() async {
+    final prefs = await SharedPreferences.getInstance();
+    final tasks = await DatabaseHelper.instance.getTasks();
+    final updated = await _syncBelt(tasks, prefs);
+    _tasks = updated;
+  }
+
   Future<void> _ensureDailyTasks(
     SharedPreferences prefs,
     String level,
@@ -446,35 +560,7 @@ class _TodayScreenState extends State<TodayScreen> {
       await _ensureDailyTasks(prefs, level, disabled);
 
       List<TaskItem> tasks = await DatabaseHelper.instance.getTasks();
-      final intervalMin = prefs.getInt('check_interval_min') ?? 1440;
-      final intervalSec = intervalMin * 60;
-      bool beltUpdated = false;
-      for (final t in tasks) {
-        if (t.isBeltOrBg &&
-            (t.status == 'active' || t.status == 'paused') &&
-            t.id != null) {
-          final base = t.startedAt ?? now.millisecondsSinceEpoch;
-          final updates = <String, dynamic>{};
-          if (t.checkIntervalSec == null) {
-            updates['check_interval_sec'] = intervalSec;
-            updates['last_check_at'] = base;
-            updates['check_rerolls_left'] = 3;
-          }
-          if (t.checkCondition != null &&
-              t.checkCondition!.isNotEmpty &&
-              !t.checkCondition!.trimLeft().startsWith('{')) {
-            updates['check_condition'] = null;
-            updates['check_deadline'] = null;
-          }
-          if (updates.isNotEmpty) {
-            await DatabaseHelper.instance.updateTask(t.id!, updates);
-            beltUpdated = true;
-          }
-        }
-      }
-      if (beltUpdated) {
-        tasks = await DatabaseHelper.instance.getTasks();
-      }
+      tasks = await _syncBelt(tasks, prefs);
 
       for (final t in tasks) {
         if (t.isBeltOrBg && t.id != null) {
@@ -529,7 +615,8 @@ class _TodayScreenState extends State<TodayScreen> {
             if (!mounted) return;
             showTopToast(
               context,
-              AppLocale.instance.tf('Итоги ночи: провалено {failed}, зачтено автоматически {autoDone}',
+              AppLocale.instance.tf(
+                  'Итоги ночи: провалено {failed}, зачтено автоматически {autoDone}',
                   {'failed': '$failed', 'autoDone': '$autoDone'}),
               icon: Icons.nights_stay_outlined,
             );
