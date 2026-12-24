@@ -361,6 +361,28 @@ class _HypnoScreenState extends State<HypnoScreen>
         timestamp: DateTime.now().millisecondsSinceEpoch,
       ));
       await updateStreak();
+      final prefs = await SharedPreferences.getInstance();
+      final level = HypnoEngine.normalizeLevel(
+        prefs.getString('hypno_phrases_level'),
+      );
+      final levels =
+          (prefs.getStringList('hypno_done_levels') ?? const <String>[]).toSet()
+            ..add(level);
+      await prefs.setStringList('hypno_done_levels', levels.toList());
+      final chosen =
+          prefs.getStringList('hypno_fetishes') ?? const <String>[];
+      final used =
+          (prefs.getStringList('hypno_done_fetishes') ?? const <String>[]).toSet()
+            ..addAll(chosen);
+      await prefs.setStringList('hypno_done_fetishes', used.toList());
+      await prefs.setInt(
+        'hypno_done_sessions',
+        (prefs.getInt('hypno_done_sessions') ?? 0) + 1,
+      );
+      await prefs.setInt(
+        'hypno_done_minutes',
+        (prefs.getInt('hypno_done_minutes') ?? 0) + (H / 60).round(),
+      );
       await checkAchievements();
       await _stopAudio();
       await _exitImmersive();

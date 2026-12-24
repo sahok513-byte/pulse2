@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import 'app_locale.dart';
 import 'database.dart';
 import 'models.dart';
+import 'services.dart';
 
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -91,6 +92,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       shiftEnd: end,
       isDayOff: isDayOff,
     ));
+    await checkAchievements();
     await _loadSchedule();
     await _updateWidgetData();
   }

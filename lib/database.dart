@@ -369,6 +369,12 @@ class DatabaseHelper {
         conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
+  Future<List<DiaryNote>> getDiaryNotes() async {
+    final db = await database;
+    final maps = await db.query('diary_notes');
+    return maps.map((m) => DiaryNote.fromMap(m)).toList();
+  }
+
   Future<int> getPointsForDate(String dateStr, {bool excludeDaily = false}) async {
     final db = await database;
     final start = DateTime.parse(dateStr).millisecondsSinceEpoch;

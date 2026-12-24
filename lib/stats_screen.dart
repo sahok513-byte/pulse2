@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'achievements.dart' as ach;
+import 'achievements_screen.dart';
 import 'database.dart';
 import 'app_locale.dart';
+import 'icons/pulse_icons.dart';
+import 'services.dart';
 
 const Map<String, Map<String, String>> achievementMeta = {
   'first_task': {
@@ -163,6 +167,7 @@ class _StatsScreenState extends State<StatsScreen> {
   List<String> _dayLabels = [];
   List<MapEntry<String, int>> _topCats = [];
   Set<String> _unlocked = {};
+  int _totalAchievements = 0;
 
   @override
   void initState() {
@@ -171,6 +176,7 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 
   Future<void> _load() async {
+    await checkAchievements();
     final prefs = await SharedPreferences.getInstance();
     final db = DatabaseHelper.instance;
     final points = await db.getPoints();
@@ -212,6 +218,7 @@ class _StatsScreenState extends State<StatsScreen> {
       _dayLabels = labels;
       _topCats = top.take(5).toList();
       _unlocked = achievements.map((a) => a.key).toSet();
+      _totalAchievements = ach.achievementDefs.length;
       _isLoading = false;
     });
   }
@@ -348,93 +355,85 @@ class _StatsScreenState extends State<StatsScreen> {
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
-                ..._buildAchievementSections(),
+                _achievementsCard(),
                 const SizedBox(height: 40),
               ],
             ),
     );
   }
 
-  List<Widget> _buildAchievementSections() {
-    final widgets = <Widget>[];
-    for (final sectionEntry in achievementSections.entries) {
-      final sectionKey = sectionEntry.key;
-      final sectionTitle = AppLocale.instance.t(sectionEntry.value);
-      final items = achievementMeta.entries
-          .where((e) => (e.value['section'] ?? 'general') == sectionKey)
-          .toList();
-      if (items.isEmpty) continue;
-
-      widgets.add(Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 8),
-        child: Text(
-          sectionTitle,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFFC77DFF),
+  Widget _achievementsCard() {
+    final t = AppLocale.instance.t;
+    final total = _totalAchievements == 0 ? 1 : _totalAchievements;
+    final done = _unlocked.length;
+    return GestureDetector(
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const AchievementsScreen()),
+        );
+        _load();
+      },
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFF9D4EDD).withValues(alpha: 0.3),
           ),
         ),
-      ));
-
-      widgets.add(GridView.count(
-        crossAxisCount: 2,
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        childAspectRatio: 1.7,
-        children: items.map((e) {
-          final unlocked = _unlocked.contains(e.key);
-          return Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: const Color(0xFF16161A),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: unlocked
-                    ? const Color(0xFF9D4EDD)
-                    : Colors.white.withValues(alpha: 0.06),
-                width: unlocked ? 2 : 1,
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      unlocked ? Icons.emoji_events : Icons.lock_outline,
-                      color: unlocked ? const Color(0xFFC77DFF) : Colors.grey,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        AppLocale.instance.t(e.value['title']!),
-                        style: TextStyle(
-                          fontSize: 13,
+                const PulseIcon(PulseIcons.candle, size: 34),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t('Достижения'),
+                        style: const TextStyle(
+                          fontSize: 15,
                           fontWeight: FontWeight.bold,
-                          color: unlocked ? Colors.white : Colors.grey,
                         ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        AppLocale.instance.tf(
+                          'Получено: {done} из {total}',
+                          {'done': '$done', 'total': '$_totalAchievements'},
+                        ),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  AppLocale.instance.t(e.value['desc']!),
-                  style: const TextStyle(fontSize: 11, color: Colors.grey),
-                ),
+                const Icon(Icons.chevron_right, color: Colors.grey),
               ],
             ),
-          );
-        }).toList(),
-      ));
-
-      widgets.add(const SizedBox(height: 12));
-    }
-    return widgets;
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: done / total,
+                minHeight: 7,
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                  Color(0xFF9D4EDD),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   int _maxAbs() {

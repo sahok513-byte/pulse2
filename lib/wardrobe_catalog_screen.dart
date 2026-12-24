@@ -3,6 +3,7 @@ import 'app_locale.dart';
 import 'database.dart';
 import 'icons/pulse_icons.dart';
 import 'models.dart';
+import 'services.dart';
 import 'task_presets.dart';
 import 'top_toast.dart';
 import 'wardrobe_catalog.dart';
@@ -61,6 +62,7 @@ class _WardrobeCatalogScreenState extends State<WardrobeCatalogScreen> {
         attrs: {'catalog_id': item.id, 'icon': item.icon},
       ),
     );
+    await checkAchievements();
     if (!mounted) return;
     setState(() => _ownedIds.add(item.id));
     showTopToast(context, t('Предмет добавлен в гардероб'));

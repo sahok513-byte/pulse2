@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import 'database.dart';
 import 'models.dart';
 import 'app_locale.dart';
+import 'services.dart';
 import 'custom_icons.dart';
 import 'icons/pulse_icons.dart';
 import 'toys_screen.dart';
@@ -891,6 +892,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                   await DatabaseHelper.instance.updateItem(
                                       editingItem.id!, updatedItem);
                                 }
+                                await checkAchievements();
                                 showTopToast(
                                   context,
                                   editingItem == null

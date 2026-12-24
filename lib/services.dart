@@ -4,6 +4,7 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:intl/intl.dart';
 import 'dart:math';
+import 'achievements.dart';
 import 'database.dart';
 import 'app_locale.dart';
 import 'models.dart';
@@ -273,6 +274,10 @@ Future<void> updateStreak() async {
   if (last == yesterday) {
     streak++;
   } else {
+    if (last != null && streak >= 3) {
+      final comebacks = prefs.getInt('streak_comeback_count') ?? 0;
+      await prefs.setInt('streak_comeback_count', comebacks + 1);
+    }
     streak = 1;
   }
   await prefs.setInt('streak_count', streak);
@@ -288,58 +293,16 @@ Future<void> updateStreak() async {
   }
 }
 
-Future<void> checkAchievements() async {
+Future<List<String>> checkAchievements() async {
   final db = DatabaseHelper.instance;
-  final tasks = await db.getTasks();
-  final done = tasks.where((t) => t.status == 'done').toList();
-
-  final prefs = await SharedPreferences.getInstance();
-  final streak = prefs.getInt('streak_count') ?? 0;
-  final points = await db.getPoints();
-
-  if (done.isNotEmpty) await db.unlockAchievement('first_task');
-  if (done.any((t) => t.category.startsWith('walk_'))) {
-    await db.unlockAchievement('walk_first');
+  final stats = await collectAchievementStats();
+  final unlocked = (await db.getAchievements()).map((a) => a.key).toSet();
+  final toUnlock = achievementIdsToUnlock(stats, unlocked);
+  final fresh = <String>[];
+  for (final id in toUnlock) {
+    if (await db.unlockAchievement(id)) fresh.add(id);
   }
-  if (done.any((t) => t.category == 'chastity')) {
-    await db.unlockAchievement('chastity_done');
-  }
-  if (done.where((t) => t.category == 'clean_home').length >= 10) {
-    await db.unlockAchievement('clean_10');
-  }
-  if (done.where((t) => t.category == 'voice').length >= 50) {
-    await db.unlockAchievement('voice_50');
-  }
-  if (streak >= 7) await db.unlockAchievement('daily_7');
-  if (streak >= 30) await db.unlockAchievement('daily_30');
-  if (points >= 1000) await db.unlockAchievement('points_1000');
-
-  final doneCombos = done.where((t) => t.isCombo || t.kind == 'combo').toList();
-  if (doneCombos.isNotEmpty) await db.unlockAchievement('first_combo');
-  if (doneCombos.length >= 5) await db.unlockAchievement('combo_5');
-  if (doneCombos.any((t) => t.slotCost >= 4)) {
-    await db.unlockAchievement('combo_big');
-  }
-
-  if (done.any((t) => t.isBeltOrBg && t.lastCheckAt != null)) {
-    await db.unlockAchievement('belt_check');
-  }
-
-  final reports = prefs.getInt('challeng_reports_count') ?? 0;
-  if (reports >= 1) await db.unlockAchievement('first_report');
-  if (reports >= 10) await db.unlockAchievement('challenger_10');
-  if ((prefs.getInt('challeng_extreme_count') ?? 0) >= 1) {
-    await db.unlockAchievement('extreme_report');
-  }
-  if ((prefs.getInt('challeng_body_count') ?? 0) >= 1) {
-    await db.unlockAchievement('body_inscription');
-  }
-  if ((prefs.getInt('challeng_no_reroll_count') ?? 0) >= 5) {
-    await db.unlockAchievement('no_rerolls_5');
-  }
-  if ((prefs.getInt('challeng_speed_count') ?? 0) >= 1) {
-    await db.unlockAchievement('speedrunner');
-  }
+  return fresh;
 }
 Future<bool> isNotificationPermissionGranted() async {
   try {

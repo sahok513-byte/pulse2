@@ -2,6 +2,7 @@ import 'top_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'app_locale.dart';
+import 'services.dart';
 import 'database.dart';
 import 'models.dart';
 
@@ -60,6 +61,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
       date: dateStr,
       text: _textController.text,
     ));
+    await checkAchievements();
 
     if (mounted) {
       showTopToast(

@@ -4,6 +4,7 @@ import 'app_locale.dart';
 import 'database.dart';
 import 'icons/pulse_icons.dart';
 import 'models.dart';
+import 'services.dart';
 import 'top_toast.dart';
 import 'toys_catalog.dart';
 
@@ -214,6 +215,7 @@ class _ToysScreenState extends State<ToysScreen> {
         },
       ),
     );
+    await checkAchievements();
     if (!mounted) return;
     setState(() => _ownedIds.add(toy.id));
     showTopToast(context, t('Предмет добавлен в гардероб'));

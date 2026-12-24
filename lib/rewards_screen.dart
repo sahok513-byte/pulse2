@@ -6,6 +6,7 @@ import 'models.dart';
 import 'generator.dart';
 import 'combo_engine.dart';
 import 'app_locale.dart';
+import 'services.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -27,6 +28,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Future<void> _load() async {
+    await checkAchievements();
     final prefs = await SharedPreferences.getInstance();
     final pts = await DatabaseHelper.instance.getPoints();
     if (!mounted) return;
