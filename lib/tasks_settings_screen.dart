@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_locale.dart';
+import 'icons/icons_gallery_screen.dart';
 import 'settings_icons.dart';
 import 'settings_widgets.dart';
 
@@ -221,6 +222,41 @@ class _TasksSettingsScreenState extends State<TasksSettingsScreen> {
     );
   }
 
+  Widget _iconsEntry() {
+    final t = AppLocale.instance.t;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const IconsGalleryScreen()),
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withOpacity(0.08)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.auto_awesome, color: Color(0xFFC77DFF), size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                t('Иконки'),
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.grey, size: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -357,6 +393,10 @@ class _TasksSettingsScreenState extends State<TasksSettingsScreen> {
               _save('daily_limit', v.round());
             },
           ),
+          const Divider(color: Colors.white10),
+          settingsSectionTitle(t('Внешний вид')),
+          _iconsEntry(),
+          const SizedBox(height: 24),
         ],
       ),
     );
