@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import 'pulse_icons.dart';
 
-/// A simple gallery of the hand painted Pulse icon set.
 class IconsGalleryScreen extends StatelessWidget {
   const IconsGalleryScreen({super.key});
 

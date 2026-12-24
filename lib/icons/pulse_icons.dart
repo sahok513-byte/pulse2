@@ -2,13 +2,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-/// Base accent of the Pulse icon family.
 const Color kPulseIconPrimary = Color(0xFF9D4EDD);
 
-/// Light accent used for the bright end of the icon gradients.
 const Color kPulseIconSecondary = Color(0xFFC77DFF);
 
-/// Icon keys for the hand painted Pulse icon set.
 class PulseIcons {
   static const String skirt = 'skirt';
   static const String dress = 'dress';
@@ -38,7 +35,6 @@ class PulseIcons {
   static const String candle = 'candle';
   static const String lock = 'lock';
 
-  /// Every key of the set, in display order.
   static const List<String> all = [
     skirt,
     dress,
@@ -70,11 +66,6 @@ class PulseIcons {
   ];
 }
 
-/// A line icon of the Pulse set.
-///
-/// [name] is one of the keys in [PulseIcons.all]. Unknown keys draw a
-/// neutral sparkle. [color] overrides the violet gradient; [glow] turns the
-/// soft outer glow on or off.
 class PulseIcon extends StatelessWidget {
   final String name;
   final double size;
@@ -220,7 +211,6 @@ void _drawIcon(String name, _Ink i) {
   }
 }
 
-/// Drawing helper. All coordinates are in a 100 x 100 box.
 class _Ink {
   final Canvas canvas;
   final Color base;
@@ -362,7 +352,6 @@ class _Ink {
     );
   }
 
-  /// Small solid pearl used for studs, tips and eyes.
   void dot(double x, double y, double r) {
     canvas.drawCircle(
       Offset(x, y),
@@ -373,7 +362,6 @@ class _Ink {
     );
   }
 
-  /// Draws [draw] mirrored across the vertical axis x = 50.
   void mirror(void Function() draw) {
     canvas.save();
     canvas.translate(100, 0);
@@ -382,8 +370,6 @@ class _Ink {
     canvas.restore();
   }
 }
-
-// ---------- CLOTHING ----------
 
 void _skirt(_Ink i) {
   final body = Path()
@@ -573,8 +559,6 @@ void _panties(_Ink i) {
   i.dot(50, 26, 2.2);
 }
 
-// ---------- BEAUTY AND ACCESSORIES ----------
-
 void _wig(_Ink i) {
   final outer = Path()
     ..moveTo(50, 12)
@@ -739,8 +723,6 @@ void _chastityBelt(_Ink i) {
   i.line(50, 70, 50, 79, halo: false, width: 4.4);
 }
 
-// ---------- TOYS AND PLAY ----------
-
 void _plug(_Ink i) {
   final gem = Path()
     ..moveTo(50, 8)
@@ -872,8 +854,6 @@ void _cage(_Ink i) {
   i.rrect(const Rect.fromLTWH(41, 59, 18, 16), 4);
   i.dot(50, 67, 2.2);
 }
-
-// ---------- COSTUMES, DECOR AND LOCK ----------
 
 void _maidCostume(_Ink i) {
   final dress = Path()

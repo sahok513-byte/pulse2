@@ -155,7 +155,6 @@ Future<void> scheduleRandomPings() async {
 
   final now = DateTime.now();
 
-  // Полное окно активности: сегодня или со следующего дня.
   var windowStart = DateTime(now.year, now.month, now.day, start);
   if (!windowStart.isAfter(now)) {
     windowStart = windowStart.add(const Duration(days: 1));
@@ -167,7 +166,6 @@ Future<void> scheduleRandomPings() async {
   var effectiveStart = windowStart;
   var effectiveEnd = windowEnd(windowStart);
 
-  // Если в сегодняшнем окне осталось мало времени, переносим пинги на следующее полное окно, чтобы они не сбивались в кучу.
   const minSpacing = Duration(minutes: 45);
   if (effectiveEnd.difference(effectiveStart) < minSpacing * count) {
     effectiveStart = effectiveStart.add(const Duration(days: 1));
@@ -179,7 +177,7 @@ Future<void> scheduleRandomPings() async {
 
   final slotMs = windowMs ~/ count;
   for (var i = 0; i < count; i++) {
-    // Каждый пинг живёт в своём слоте и смещается случайно внутри него.
+
     final jitter = slotMs > 1 ? random.nextInt((slotMs * 0.7).round()) : 0;
     final ping = effectiveStart.add(
       Duration(milliseconds: i * slotMs + jitter),
