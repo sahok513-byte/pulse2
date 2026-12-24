@@ -514,12 +514,12 @@ final List<AchievementDef> achievementDefs = [
   AchievementDef(
     id: 'hypno_all_fetishes',
     titleKey: 'Все фетиши',
-    descKey: 'Использовать все 13 фетишей в гипнозе',
+    descKey: 'Использовать все 12 фетишей в гипнозе',
     icon: PulseIcons.necklace,
     rarity: 'epic',
     hidden: true,
     section: 'hypno',
-    target: 13,
+    target: 12,
     progressOf: (s) => s.hypnoFetishes,
   ),
   AchievementDef(

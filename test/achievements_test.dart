@@ -54,7 +54,7 @@ void main() {
     hypnoSessions: 99,
     hypnoMinutes: 999,
     hypnoLevels: 3,
-    hypnoFetishes: 13,
+    hypnoFetishes: 12,
     diaryDays: 99,
     diaryLongest: 999,
     shiftsCount: 99,

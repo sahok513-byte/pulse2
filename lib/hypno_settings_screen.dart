@@ -32,6 +32,11 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('hypno_fetishes') ?? const <String>[];
+    final filtered = saved.where(HypnoPhrases.isValidId).toSet();
+    if (filtered.length != saved.length) {
+      await prefs.setStringList('hypno_fetishes', filtered.toList());
+    }
     if (!mounted) return;
     setState(() {
       _hypnoDurationMin = prefs.getInt('hypno_duration_min') ?? 60;
@@ -44,8 +49,7 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
       _phraseLevel = HypnoPhrases.levels.contains(savedLevel)
           ? savedLevel!
           : HypnoPhrases.levelMedium;
-      _phraseFetishes =
-          (prefs.getStringList('hypno_fetishes') ?? const <String>[]).toSet();
+      _phraseFetishes = saved.where(HypnoPhrases.isValidId).toSet();
       _isLoading = false;
     });
   }

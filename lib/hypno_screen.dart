@@ -369,11 +369,13 @@ class _HypnoScreenState extends State<HypnoScreen>
           (prefs.getStringList('hypno_done_levels') ?? const <String>[]).toSet()
             ..add(level);
       await prefs.setStringList('hypno_done_levels', levels.toList());
-      final chosen =
-          prefs.getStringList('hypno_fetishes') ?? const <String>[];
-      final used =
-          (prefs.getStringList('hypno_done_fetishes') ?? const <String>[]).toSet()
-            ..addAll(chosen);
+      final chosen = (prefs.getStringList('hypno_fetishes') ?? const <String>[])
+          .where(HypnoPhrases.isValidId);
+      final used = (prefs.getStringList('hypno_done_fetishes') ??
+              const <String>[])
+          .where(HypnoPhrases.isValidId)
+          .toSet()
+        ..addAll(chosen);
       await prefs.setStringList('hypno_done_fetishes', used.toList());
       await prefs.setInt(
         'hypno_done_sessions',

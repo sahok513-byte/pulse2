@@ -5,8 +5,25 @@ import 'package:pulse/l10n/strings_extra.dart';
 
 void main() {
   group('HypnoPhrases', () {
-    test('has 13 fetishes with at least 8 phrases each', () {
-      expect(HypnoPhrases.fetishes.length, 13);
+    test('has 12 fetishes with at least 8 phrases each', () {
+      expect(HypnoPhrases.fetishes.length, 12);
+      expect(
+        HypnoPhrases.fetishes.map((f) => f.id).toSet(),
+        {
+          'sissification',
+          'feminization',
+          'submission',
+          'humiliation',
+          'chastity',
+          'bondage',
+          'public',
+          'teasing',
+          'maid',
+          'toys',
+          'under_clothes',
+          'caught_risk',
+        },
+      );
       for (final fetish in HypnoPhrases.fetishes) {
         final total = fetish.phrases.values.fold<int>(
           0,
@@ -34,7 +51,7 @@ void main() {
         all.addAll(HypnoPhrases.neutral[level] ?? const []);
       }
       expect(all.toSet().length, all.length);
-      expect(all.length, 129);
+      expect(all.length, 120);
     });
 
     test('each phrase has en, uk and de translation', () {
@@ -63,29 +80,42 @@ void main() {
       final neutral = HypnoEngine.phrasePool(level: 'light');
       expect(neutral, HypnoPhrases.neutral[HypnoPhrases.levelLight]);
 
-      final stockingsLight = HypnoEngine.phrasePool(
+      final sissyLight = HypnoEngine.phrasePool(
         level: HypnoPhrases.levelLight,
-        fetishIds: {'stockings'},
+        fetishIds: {'sissification'},
       );
-      final stockingsStrict = HypnoEngine.phrasePool(
+      final sissyStrict = HypnoEngine.phrasePool(
         level: HypnoPhrases.levelStrict,
-        fetishIds: {'stockings'},
+        fetishIds: {'sissification'},
       );
-      expect(stockingsLight.length, 3);
-      expect(stockingsStrict.length, 3);
-      expect(stockingsLight.toSet().intersection(stockingsStrict.toSet()), isEmpty);
+      expect(sissyLight.length, 3);
+      expect(sissyStrict.length, 3);
+      expect(sissyLight.toSet().intersection(sissyStrict.toSet()), isEmpty);
 
       final both = HypnoEngine.phrasePool(
         level: HypnoPhrases.levelMedium,
-        fetishIds: {'stockings', 'collar'},
+        fetishIds: {'sissification', 'submission'},
       );
       expect(both.length, 6);
+
+      final oldOnly = HypnoEngine.phrasePool(
+        level: HypnoPhrases.levelLight,
+        fetishIds: {'stockings', 'dresses_skirts', 'corsets'},
+      );
+      expect(oldOnly, HypnoPhrases.neutral[HypnoPhrases.levelLight]);
+
+      final mixed = HypnoEngine.phrasePool(
+        level: HypnoPhrases.levelLight,
+        fetishIds: {'stockings', 'feminization'},
+      );
+      expect(mixed.length, 3);
+      expect(mixed, isNot(HypnoPhrases.neutral[HypnoPhrases.levelLight]));
     });
 
     test('deck does not repeat phrases back to back', () {
       final deck = HypnoEngine.phraseDeck(
         level: HypnoPhrases.levelMedium,
-        fetishIds: {'toys', 'cuffs'},
+        fetishIds: {'toys', 'feminization'},
       );
       String? previous;
       final seen = <String>{};
