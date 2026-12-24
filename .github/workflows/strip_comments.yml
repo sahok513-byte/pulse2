@@ -102,6 +102,16 @@ jobs:
               f.write(src)
           print('widget patched')
           PY
+      - name: Apply presets patch
+        run: |
+          if [ -d temp_patch ]; then
+            cat temp_patch/1_l10n.patch temp_patch/2_task_presets.patch temp_patch/3a.patch temp_patch/3b.patch temp_patch/3c.patch temp_patch/3d.patch temp_patch/4_test.patch > /tmp/presets.patch
+            git apply --whitespace=nowarn /tmp/presets.patch
+            git rm -r -q temp_patch
+            echo applied
+          else
+            echo already applied
+          fi
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -112,10 +122,12 @@ jobs:
           flutter pub get > /dev/null 2>&1
           flutter analyze > /tmp/analyze.log 2>&1
           if grep -q "error •" /tmp/analyze.log; then
-            grep "error •" /tmp/analyze.log | head -20
+            grep "error •" /tmp/analyze.log | head -30
             exit 1
           fi
           tail -3 /tmp/analyze.log
+      - name: Test
+        run: flutter test
       - name: Commit and push
         run: |
           git config user.name pulse-bot
@@ -126,5 +138,5 @@ jobs:
             echo "no changes"
             exit 0
           fi
-          git commit -m "Open app on widget tap and drop debug logs"
+          git commit -m "Add task category groups and real presets"
           git push
