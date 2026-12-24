@@ -1,4 +1,5 @@
 import 'app_locale.dart';
+import 'hypno_phrases.dart';
 import 'models.dart';
 
 class HypnoEngine {
@@ -136,4 +137,30 @@ class HypnoEngine {
   }
 
   static int defaultDurationSec() => defaultDurationMin * 60;
+
+  static String normalizeLevel(String? level) {
+    if (level != null && HypnoPhrases.levels.contains(level)) return level;
+    return HypnoPhrases.levelMedium;
+  }
+
+  static List<String> phrasePool({
+    String? level,
+    Set<String> fetishIds = const {},
+  }) {
+    return HypnoPhrases.pool(
+      level: normalizeLevel(level),
+      fetishIds: fetishIds,
+    );
+  }
+
+  static HypnoPhraseDeck phraseDeck({
+    String? level,
+    Set<String> fetishIds = const {},
+  }) {
+    return HypnoPhraseDeck(
+      phrasePool(level: level, fetishIds: fetishIds),
+    );
+  }
+
+  static String localizedPhrase(String key) => AppLocale.instance.t(key);
 }

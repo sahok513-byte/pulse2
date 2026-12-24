@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_locale.dart';
 import 'database.dart';
 import 'hypno_engine.dart';
+import 'hypno_phrases.dart';
 import 'models.dart';
 import 'services.dart';
 import 'top_toast.dart';
@@ -37,10 +38,10 @@ class _HypnoScreenState extends State<HypnoScreen>
 
   late AnimationController _loopController;
 
-  bool _wordsEnabled = false;
-  String _wordsCategory = 'general';
+  bool _wordsEnabled = true;
   String _wordsCustom = '';
   bool _wordsHasCustom = false;
+  HypnoPhraseDeck? _phraseDeck;
   final List<_HypnoWord> _words = [];
   final math.Random _rng = math.Random();
 
@@ -53,46 +54,6 @@ class _HypnoScreenState extends State<HypnoScreen>
   double _voiceRate = 0.9;
   double _voicePitch = 0.9;
   bool _speaking = false;
-
-  static const Map<String, List<String>> _defaultWords = {
-    'general': [
-      'растворись в ритме',
-      'слушай пульс',
-      'дыши ровно',
-      'ты в гипнозе',
-      'не сопротивляйся',
-      'следуй за ритмом',
-      'ещё глубже',
-      'просто слушай',
-    ],
-    'toy': [
-      'глубже в ритм',
-      'держи темп',
-      'расслабься',
-      'дыши',
-      'ещё',
-      'не останавливайся',
-      'слушай пульс',
-    ],
-    'oral': [
-      'дыши носом',
-      'не спеши',
-      'глубже',
-      'ровнее',
-      'в такт',
-      'держи ритм',
-      'продолжай',
-    ],
-    'chastity': [
-      'терпи',
-      'потерпи ещё',
-      'ты справляешься',
-      'осталось немного',
-      'держится',
-      'молодец',
-      'в замке',
-    ],
-  };
 
   bool get _isActive => _task.status == 'active';
   bool get _isPlanned => _task.status == 'planned';
@@ -111,8 +72,12 @@ class _HypnoScreenState extends State<HypnoScreen>
 
   Future<void> _loadWords() async {
     final prefs = await SharedPreferences.getInstance();
-    final enabled = prefs.getBool('hypno_enabled') ?? false;
-    final cat = prefs.getString('hypno_category') ?? 'general';
+    final enabled = prefs.getBool('hypno_enabled') ?? true;
+    final level = HypnoEngine.normalizeLevel(
+      prefs.getString('hypno_phrases_level'),
+    );
+    final fetishIds =
+        (prefs.getStringList('hypno_fetishes') ?? const <String>[]).toSet();
     final hasKey = prefs.containsKey('hypno_custom');
     String custom = '';
     if (hasKey) {
@@ -130,20 +95,32 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (!mounted) return;
     setState(() {
       _wordsEnabled = enabled;
-      _wordsCategory = cat;
       _wordsCustom = custom;
       _wordsHasCustom = hasKey;
+      _phraseDeck = HypnoEngine.phraseDeck(
+        level: level,
+        fetishIds: fetishIds,
+      );
     });
   }
 
-  List<String> _activeWordList() {
-    final customWords = _wordsCustom
+  List<String> _customWordList() {
+    return _wordsCustom
         .split(RegExp(r'[\n|]+'))
         .map((e) => e.trim())
         .where((e) => e.isNotEmpty)
         .toList();
-    if (_wordsHasCustom) return customWords;
-    return _defaultWords[_wordsCategory] ?? _defaultWords['general']!;
+  }
+
+  String? _nextPhrase() {
+    if (_wordsHasCustom) {
+      final customWords = _customWordList();
+      if (customWords.isEmpty) return null;
+      return customWords[_rng.nextInt(customWords.length)];
+    }
+    final key = _phraseDeck?.next();
+    if (key == null) return null;
+    return HypnoEngine.localizedPhrase(key);
   }
 
   Future<void> _startAudio() async {
@@ -173,11 +150,19 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (_voiceEnabled) {
       try {
         _tts = FlutterTts();
+        final lang = AppLocale.instance.lang;
+        final ttsLang = lang == 'uk'
+            ? 'uk-UA'
+            : lang == 'en'
+                ? 'en-US'
+                : lang == 'de'
+                    ? 'de-DE'
+                    : 'ru-RU';
         try {
-          await _tts!.setLanguage('ru-RU');
+          await _tts!.setLanguage(ttsLang);
         } catch (_) {
           try {
-            await _tts!.setLanguage('ru');
+            await _tts!.setLanguage(lang);
           } catch (_) {}
         }
         await _tts!.setSpeechRate(_voiceRate);
@@ -452,9 +437,8 @@ class _HypnoScreenState extends State<HypnoScreen>
   void _spawnWord() {
     if (!_wordsEnabled) return;
     if (_words.length >= 4) return;
-    final list = _activeWordList();
-    if (list.isEmpty) return;
-    final text = AppLocale.instance.t(list[_rng.nextInt(list.length)]);
+    final text = _nextPhrase();
+    if (text == null || text.isEmpty) return;
     final angle = _rng.nextDouble() * math.pi * 2;
     final controller = AnimationController(
       vsync: this,

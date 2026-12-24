@@ -101,7 +101,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
 
     final custom = _parseWords(raw);
     setState(() {
-      _enabled = prefs.getBool('hypno_enabled') ?? false;
+      _enabled = prefs.getBool('hypno_enabled') ?? true;
       _category = prefs.getString('hypno_category') ?? 'general';
       _hasCustom = hasKey;
       _words = hasKey
