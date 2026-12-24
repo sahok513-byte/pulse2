@@ -1,0 +1,100 @@
+@@ -222,6 +148,99 @@ class _TasksSettingsScreenState extends State<TasksSettingsScreen> {
+     );
+   }
+ 
++  Widget _customPresetBadge() {
++    final t = AppLocale.instance.t;
++    return Padding(
++      padding: const EdgeInsets.only(top: 10),
++      child: Row(
++        children: [
++          const Icon(Icons.tune, color: Color(0xFFC77DFF), size: 18),
++          const SizedBox(width: 8),
++          Text(
++            t('Свой набор'),
++            style: const TextStyle(
++              fontSize: 14,
++              color: Color(0xFFC77DFF),
++              fontWeight: FontWeight.w600,
++            ),
++          ),
++        ],
++      ),
++    );
++  }
++
++  Widget _groupTile(TaskCategoryGroup group) {
++    final t = AppLocale.instance.t;
++    final enabledCount =
++        group.keys.where((k) => !_disabled.contains(k)).length;
++    final total = group.keys.length;
++    final allEnabled = enabledCount == total;
++    final anyEnabled = enabledCount > 0;
++    return Container(
++      margin: const EdgeInsets.only(bottom: 8),
++      decoration: BoxDecoration(
++        color: const Color(0xFF16161A),
++        borderRadius: BorderRadius.circular(14),
++        border: Border.all(color: Colors.white.withOpacity(0.06)),
++      ),
++      child: ClipRRect(
++        borderRadius: BorderRadius.circular(14),
++        child: ExpansionTile(
++          key: PageStorageKey<String>('task_group_${group.key}'),
++          tilePadding: const EdgeInsets.only(left: 8, right: 8),
++          childrenPadding: const EdgeInsets.only(bottom: 8),
++          shape: const Border(),
++          collapsedShape: const Border(),
++          iconColor: const Color(0xFFC77DFF),
++          collapsedIconColor: Colors.grey,
++          controlAffinity: ListTileControlAffinity.leading,
++          title: Text(
++            t(group.title),
++            style: TextStyle(
++              fontSize: 14,
++              fontWeight: FontWeight.w600,
++              color: anyEnabled ? Colors.white : Colors.grey,
++            ),
++          ),
++          subtitle: Text(
++            '${t('включено')}: $enabledCount ${t('из')} $total',
++            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
++          ),
++          trailing: Switch(
++            value: allEnabled,
++            activeThumbColor: const Color(0xFFC77DFF),
++            activeTrackColor: const Color(0xFF9D4EDD),
++            onChanged: (v) => _toggleGroup(group, v),
++          ),
++          children: group.keys.map((key) {
++            final title = taskCategoryTitles[key] ?? key;
++            final enabled = !_disabled.contains(key);
++            return CheckboxListTile(
++              dense: true,
++              visualDensity: VisualDensity.compact,
++              contentPadding: const EdgeInsets.symmetric(horizontal: 12),
++              checkboxShape: RoundedRectangleBorder(
++                borderRadius: BorderRadius.circular(4),
++              ),
++              activeColor: const Color(0xFF9D4EDD),
++              checkColor: Colors.white,
++              side: const BorderSide(color: Colors.grey),
++              value: enabled,
++              title: Text(
++                t(title),
++                style: TextStyle(
++                  fontSize: 13,
++                  color: enabled ? Colors.white : Colors.grey,
++                ),
++              ),
++              onChanged: (_) => _toggleCategory(key),
++            );
++          }).toList(),
++        ),
++      ),
++    );
++  }
++
+   Widget _iconsEntry() {
+     final t = AppLocale.instance.t;
+     return InkWell(
