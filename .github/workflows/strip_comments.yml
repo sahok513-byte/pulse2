@@ -7,7 +7,7 @@ permissions:
   contents: write
 
 jobs:
-  strip:
+  clean:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,12 +19,7 @@ jobs:
           from pygments.lexers import get_lexer_by_name
           from pygments.token import Comment
 
-          LEXERS = {
-              '.dart': 'dart',
-              '.kt': 'kotlin',
-              '.kts': 'kotlin',
-          }
-
+          LEXERS = {'.dart': 'dart', '.kt': 'kotlin', '.kts': 'kotlin'}
           SKIP_DIRS = {'.git', 'build', '.dart_tool', '.gradle', 'node_modules', '.idea', '.github'}
 
           def clean(src, lexer_name):
@@ -32,13 +27,8 @@ jobs:
               tokens = list(lexer.get_tokens_unprocessed(src))
               if ''.join(v for _, _, v in tokens) != src:
                   return None
-              out = []
-              for _, ttype, val in tokens:
-                  if ttype in Comment:
-                      continue
-                  out.append(val)
-              text = ''.join(out)
-              lines = [line.rstrip() for line in text.split('\n')]
+              out = [v for _, ttype, v in tokens if ttype not in Comment]
+              lines = [line.rstrip() for line in ''.join(out).split('\n')]
               res = []
               blanks = 0
               for line in lines:
@@ -56,7 +46,6 @@ jobs:
               return '\n'.join(res) + '\n'
 
           changed = []
-          skipped = []
           for dirpath, dirnames, filenames in os.walk('.'):
               dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
               for name in filenames:
@@ -74,19 +63,44 @@ jobs:
                   with open(path, 'r', encoding='utf-8') as f:
                       src = f.read()
                   new = clean(src, lexer_name)
-                  if new is None:
-                      skipped.append(path)
+                  if new is None or new == src:
                       continue
-                  if new != src:
-                      with open(path, 'w', encoding='utf-8') as f:
-                          f.write(new)
-                      changed.append(path)
-          print('changed files:', len(changed))
-          for p in changed:
-              print('cleaned', p)
-          print('skipped files:', len(skipped))
-          for p in skipped:
-              print('skipped', p)
+                  with open(path, 'w', encoding='utf-8') as f:
+                      f.write(new)
+                  changed.append(path)
+          print('cleaned files:', len(changed))
+          PY
+      - name: Widget tap
+        run: |
+          python3 - <<'PY'
+          path = 'android/app/src/main/kotlin/com/example/samla/PulseWidget.kt'
+          with open(path, 'r', encoding='utf-8') as f:
+              src = f.read()
+          if 'setOnClickPendingIntent' in src:
+              print('already patched')
+              raise SystemExit(0)
+          anchor = '        appWidgetManager.updateAppWidget(appWidgetId, views)'
+          if anchor not in src:
+              print('anchor not found')
+              raise SystemExit(1)
+          body = [
+              'val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)',
+              'if (launchIntent != null) {',
+              '    val pending = PendingIntent.getActivity(',
+              '        context,',
+              '        0,',
+              '        launchIntent,',
+              '        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,',
+              '    )',
+              '    views.setOnClickPendingIntent(R.id.widget_root, pending)',
+              '}',
+              '',
+          ]
+          block = '\n'.join('        ' + line if line else '' for line in body) + '\n'
+          src = src.replace(anchor, block + anchor, 1)
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(src)
+          print('widget patched')
           PY
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -98,13 +112,7 @@ jobs:
           flutter pub get > /dev/null 2>&1
           flutter analyze > /tmp/analyze.log 2>&1
           if grep -q "error •" /tmp/analyze.log; then
-            cp /tmp/analyze.log analyze_errors.txt
-            git diff > strip_debug.diff
-            git config user.name pulse-bot
-            git config user.email pulse-bot@users.noreply.github.com
-            git add -f analyze_errors.txt strip_debug.diff
-            git commit -m "Log analyze errors"
-            git push
+            grep "error •" /tmp/analyze.log | head -20
             exit 1
           fi
           tail -3 /tmp/analyze.log
@@ -112,10 +120,11 @@ jobs:
         run: |
           git config user.name pulse-bot
           git config user.email pulse-bot@users.noreply.github.com
-          if git diff --quiet; then
+          git rm -q -f --ignore-unmatch analyze_errors.txt strip_debug.diff
+          git add -A -- . ':!.github'
+          if git diff --cached --quiet; then
             echo "no changes"
             exit 0
           fi
-          git add -A -- . ':!.github' ':!analyze_errors.txt' ':!strip_debug.diff'
-          git commit -m "Remove all code comments"
+          git commit -m "Open app on widget tap and drop debug logs"
           git push
