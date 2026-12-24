@@ -693,4 +693,39 @@ class ToysCatalog {
       subtype: 'restraint',
     ),
   ];
+
+  static String iconForType(String typeKey) {
+    switch (typeKey) {
+      case 'Пробки':
+        return PulseIcons.plug;
+      case 'Вибраторы':
+      case 'Кольца':
+        return PulseIcons.vibrator;
+      case 'Наручники':
+      case 'Зажимы':
+        return PulseIcons.cuffs;
+      case 'Поводки':
+        return PulseIcons.collar;
+      case 'Расширители':
+        return PulseIcons.plug;
+      case 'Дилдо':
+        return PulseIcons.dildo;
+      default:
+        return PulseIcons.plug;
+    }
+  }
+
+  static String? iconForId(String id) {
+    for (final item in items) {
+      if (item.id == id) return item.icon;
+    }
+    return null;
+  }
+
+  static String iconForSubtype(String subtype) {
+    for (final item in items) {
+      if (item.subtype == subtype) return item.icon;
+    }
+    return PulseIcons.vibrator;
+  }
 }

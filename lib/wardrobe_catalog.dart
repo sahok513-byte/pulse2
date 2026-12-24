@@ -1,4 +1,6 @@
 import 'icons/pulse_icons.dart';
+import 'models.dart';
+import 'toys_catalog.dart';
 
 class WardrobeCatalogItem {
   final String id;
@@ -599,7 +601,7 @@ class WardrobeCatalog {
       id: 'costume_nurse',
       nameKey: 'Костюм медсестры',
       categoryKey: 'costume',
-      icon: PulseIcons.maidCostume,
+      icon: PulseIcons.dress,
       subtype: 'costume_nurse',
       taskCategories: ['costume_nurse', 'walk_costume'],
       fetishes: ['Костюмы', 'Ролевые игры'],
@@ -609,7 +611,7 @@ class WardrobeCatalog {
       id: 'costume_student',
       nameKey: 'Костюм студентки',
       categoryKey: 'costume',
-      icon: PulseIcons.maidCostume,
+      icon: PulseIcons.dress,
       subtype: 'costume_student',
       taskCategories: ['costume_student', 'walk_costume'],
       fetishes: ['Костюмы', 'Ролевые игры'],
@@ -619,7 +621,7 @@ class WardrobeCatalog {
       id: 'costume_secretary',
       nameKey: 'Костюм секретарши',
       categoryKey: 'costume',
-      icon: PulseIcons.maidCostume,
+      icon: PulseIcons.dress,
       subtype: 'costume_secretary',
       taskCategories: ['costume_secretary', 'walk_costume'],
       fetishes: ['Костюмы', 'Ролевые игры'],
@@ -638,7 +640,7 @@ class WardrobeCatalog {
       id: 'pajamas',
       nameKey: 'Пижама',
       categoryKey: 'home_sleep',
-      icon: PulseIcons.panties,
+      icon: PulseIcons.lingerie,
       subtype: 'pajamas',
       taskCategories: ['pajamas'],
       fetishes: ['Феминизация'],
@@ -816,7 +818,7 @@ class WardrobeCatalog {
       id: 'breast_forms',
       nameKey: 'Накладная грудь',
       categoryKey: 'bdsm',
-      icon: PulseIcons.lingerie,
+      icon: PulseIcons.bra,
       subtype: 'breast_forms',
       taskCategories: ['breast_forms', 'walk_breast_forms'],
       fetishes: ['Феминизация'],
@@ -846,7 +848,7 @@ class WardrobeCatalog {
       id: 'spreader_bar',
       nameKey: 'Спредер-бар',
       categoryKey: 'bdsm',
-      icon: PulseIcons.flogger,
+      icon: PulseIcons.cuffs,
       subtype: 'spreader_bar',
       taskCategories: ['spreader_bar'],
       fetishes: ['Фиксация', 'BDSM'],
@@ -869,6 +871,51 @@ class WardrobeCatalog {
       if (item.subtype == subtype) return item.icon;
     }
     return PulseIcons.lock;
+  }
+
+  static String iconForCategory(String categoryKey) {
+    switch (categoryKey) {
+      case 'clothing_bottom':
+        return PulseIcons.skirt;
+      case 'clothing_top':
+        return PulseIcons.corset;
+      case 'clothing_outer':
+        return PulseIcons.dress;
+      case 'lingerie':
+        return PulseIcons.lingerie;
+      case 'body':
+        return PulseIcons.corset;
+      case 'footwear':
+        return PulseIcons.heels;
+      case 'costume':
+        return PulseIcons.maidCostume;
+      case 'home_sleep':
+        return PulseIcons.lingerie;
+      case 'accessory':
+        return PulseIcons.necklace;
+      case 'bdsm':
+        return PulseIcons.collar;
+      case 'toy':
+        return PulseIcons.vibrator;
+      default:
+        return PulseIcons.lock;
+    }
+  }
+
+  static String iconForItem(InventoryItem item) {
+    final stored = item.attrs['icon']?.toString();
+    if (stored != null && PulseIcons.all.contains(stored)) return stored;
+    final toyId = item.attrs['toy_id']?.toString();
+    if (toyId != null) {
+      final toyIcon = ToysCatalog.iconForId(toyId);
+      if (toyIcon != null) return toyIcon;
+    }
+    final bySubtype = iconForSubtype(item.subtype);
+    if (bySubtype != PulseIcons.lock) return bySubtype;
+    if (item.category == 'toy') {
+      return ToysCatalog.iconForSubtype(item.subtype);
+    }
+    return iconForCategory(item.category);
   }
 
   static String categoryLabel(String categoryKey) {

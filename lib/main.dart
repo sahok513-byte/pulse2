@@ -26,7 +26,9 @@ import 'rewards_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
+import 'wardrobe_catalog.dart';
 import 'icons/nav_icons.dart';
+import 'icons/pulse_icons.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1473,7 +1475,12 @@ class _TodayScreenState extends State<TodayScreen> {
                       ),
                     ),
                   )
-                : getIconForSubtype(_taskIconKey(task, linkedItem), size: 44),
+                : linkedItem.id != null
+                    ? PulseIcon(
+                        WardrobeCatalog.iconForItem(linkedItem),
+                        size: 44,
+                      )
+                    : getIconForSubtype(_taskIconKey(task, linkedItem), size: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

@@ -208,6 +208,7 @@ class _ToysScreenState extends State<ToysScreen> {
         is18Plus: true,
         attrs: {
           'toy_id': toy.id,
+          'icon': toy.icon,
           'material': toy.materialKey,
           'size': toy.sizeKey,
           'level': toy.levelKey,
@@ -481,10 +482,14 @@ class _ToysScreenState extends State<ToysScreen> {
                         runSpacing: 6,
                         children: [
                           if (_type != null)
-                            _activeChip(t(_type!), () {
-                              setState(() => _type = null);
-                              _saveFilters();
-                            }),
+                            _activeChip(
+                              t(_type!),
+                              () {
+                                setState(() => _type = null);
+                                _saveFilters();
+                              },
+                              icon: ToysCatalog.iconForType(_type!),
+                            ),
                           if (_level != null)
                             _activeChip(t(_level!), () {
                               setState(() => _level = null);
@@ -603,7 +608,7 @@ class _ToysScreenState extends State<ToysScreen> {
   String _priceLabel(double from, double to) =>
       '${_fmtPrice(from)} – ${_fmtPrice(to)}';
 
-  Widget _activeChip(String label, VoidCallback onTap) {
+  Widget _activeChip(String label, VoidCallback onTap, {String? icon}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -618,6 +623,10 @@ class _ToysScreenState extends State<ToysScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (icon != null) ...[
+              PulseIcon(icon, size: 15, color: const Color(0xFFC77DFF)),
+              const SizedBox(width: 5),
+            ],
             Text(
               label,
               style: const TextStyle(fontSize: 11, color: Colors.white),
@@ -635,7 +644,7 @@ class _ToysScreenState extends State<ToysScreen> {
     final fav = _favorites.contains(toy.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
       decoration: BoxDecoration(
         color: const Color(0xFF16161A),
         borderRadius: BorderRadius.circular(16),
@@ -643,146 +652,139 @@ class _ToysScreenState extends State<ToysScreen> {
           color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Stack(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 54,
-                height: 54,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      const Color(0xFF9D4EDD).withValues(alpha: 0.4),
-                      const Color(0xFF16161A),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: const Color(0xFF9D4EDD).withValues(alpha: 0.4),
+          Positioned(
+            top: -4,
+            right: -2,
+            child: PulseIcon(toy.icon, size: 78),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 80),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  t(toy.nameKey),
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                child: Center(child: PulseIcon(toy.icon, size: 32)),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
                   children: [
-                    Text(
-                      t(toy.nameKey),
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    _tag(
+                      t(toy.typeKey),
+                      icon: ToysCatalog.iconForType(toy.typeKey),
                     ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        _tag(t(toy.typeKey)),
-                        _tag(t(toy.levelKey)),
-                        _tag(t(toy.fetishKey)),
-                      ],
-                    ),
+                    _tag(t(toy.levelKey)),
+                    _tag(t(toy.fetishKey)),
                   ],
                 ),
-              ),
-              Column(
-                children: [
-                  GestureDetector(
-                    onTap: () => _toggleFavorite(toy.id),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(
-                        fav ? Icons.star : Icons.star_border,
-                        size: 22,
-                        color: fav ? const Color(0xFFC77DFF) : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${toy.price} ₽',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFC77DFF),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+                const SizedBox(height: 8),
+                Text(
                   '${t(toy.materialKey)} · ${t(toy.sizeKey)}',
                   style: const TextStyle(fontSize: 11, color: Colors.grey),
                 ),
-              ),
-              GestureDetector(
-                onTap: owned ? null : () => _addToInventory(toy),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: owned
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : const Color(0xFF9D4EDD).withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: owned
-                          ? Colors.white12
-                          : const Color(0xFF9D4EDD),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.only(top: 92),
+            child: Row(
+              children: [
+                GestureDetector(
+                  onTap: () => _toggleFavorite(toy.id),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      fav ? Icons.star : Icons.star_border,
+                      size: 22,
+                      color: fav ? const Color(0xFFC77DFF) : Colors.grey,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        owned ? Icons.check : Icons.add,
-                        size: 15,
-                        color: owned ? Colors.grey : const Color(0xFFC77DFF),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        owned ? t('Уже в гардеробе') : t('В гардероб'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: owned ? Colors.grey : Colors.white,
-                        ),
-                      ),
-                    ],
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${toy.price} ₽',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFC77DFF),
                   ),
                 ),
-              ),
-            ],
+                const Spacer(),
+                GestureDetector(
+                  onTap: owned ? null : () => _addToInventory(toy),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: owned
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : const Color(0xFF9D4EDD).withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: owned
+                            ? Colors.white12
+                            : const Color(0xFF9D4EDD),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          owned ? Icons.check : Icons.add,
+                          size: 15,
+                          color: owned
+                              ? Colors.grey
+                              : const Color(0xFFC77DFF),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          owned ? t('Уже в гардеробе') : t('В гардероб'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: owned ? Colors.grey : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _tag(String label) {
+  Widget _tag(String label, {String? icon}) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
         color: const Color(0xFF9D4EDD).withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(7),
       ),
-      child: Text(
-        label,
-        style: const TextStyle(fontSize: 10, color: Color(0xFFC77DFF)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            PulseIcon(icon, size: 13, color: const Color(0xFFC77DFF)),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: const TextStyle(fontSize: 10, color: Color(0xFFC77DFF)),
+          ),
+        ],
       ),
     );
   }
@@ -805,8 +807,9 @@ class _ToysScreenState extends State<ToysScreen> {
             String title,
             List<String> options,
             String? current,
-            void Function(String?) onSelect,
-          ) {
+            void Function(String?) onSelect, {
+            String Function(String)? iconFor,
+          }) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -829,9 +832,16 @@ class _ToysScreenState extends State<ToysScreen> {
                       apply(() => onSelect(null));
                     }),
                     for (final option in options)
-                      _choiceChip(t(option), current == option, () {
-                        apply(() => onSelect(current == option ? null : option));
-                      }),
+                      _choiceChip(
+                        t(option),
+                        current == option,
+                        () {
+                          apply(
+                            () => onSelect(current == option ? null : option),
+                          );
+                        },
+                        icon: iconFor?.call(option),
+                      ),
                   ],
                 ),
               ],
@@ -882,7 +892,8 @@ class _ToysScreenState extends State<ToysScreen> {
                       ),
                     ],
                   ),
-                  group('Тип', ToysCatalog.types, _type, (v) => _type = v),
+                  group('Тип', ToysCatalog.types, _type, (v) => _type = v,
+                      iconFor: ToysCatalog.iconForType),
                   group('Уровень', ToysCatalog.levels, _level,
                       (v) => _level = v),
                   group('Фетиш', ToysCatalog.fetishes, _fetish,
@@ -972,7 +983,12 @@ class _ToysScreenState extends State<ToysScreen> {
     );
   }
 
-  Widget _choiceChip(String label, bool selected, VoidCallback onTap) {
+  Widget _choiceChip(
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    String? icon,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -986,13 +1002,27 @@ class _ToysScreenState extends State<ToysScreen> {
             color: selected ? const Color(0xFF9D4EDD) : Colors.white12,
           ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12,
-            color: selected ? Colors.white : Colors.grey,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              PulseIcon(
+                icon,
+                size: 16,
+                color: selected ? const Color(0xFFC77DFF) : Colors.grey,
+                glow: selected,
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: selected ? Colors.white : Colors.grey,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
         ),
       ),
     );

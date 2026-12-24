@@ -9,7 +9,6 @@ import 'database.dart';
 import 'models.dart';
 import 'app_locale.dart';
 import 'services.dart';
-import 'custom_icons.dart';
 import 'icons/pulse_icons.dart';
 import 'toys_screen.dart';
 import 'wardrobe_catalog.dart';
@@ -521,7 +520,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              getIconForSubtype(cat['icon']!),
+                              PulseIcon(
+                                WardrobeCatalog.iconForCategory(cat['key']!),
+                                size: 32,
+                              ),
                               const SizedBox(height: 8),
                               Text(
                                 t(cat['name']!),
@@ -1017,7 +1019,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _inventoryIcon(String subtype) {
+  Widget _inventoryIcon(InventoryItem item) {
     return Container(
       width: 60,
       height: 60,
@@ -1036,7 +1038,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
         ),
       ),
       child: Center(
-        child: PulseIcon(WardrobeCatalog.iconForSubtype(subtype), size: 36),
+        child: PulseIcon(WardrobeCatalog.iconForItem(item), size: 36),
       ),
     );
   }
@@ -1130,7 +1132,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       ),
                     ),
                   )
-                      : _inventoryIcon(item.subtype),
+                      : _inventoryIcon(item),
                   const SizedBox(width: 15),
                   Expanded(
                     child: Column(
