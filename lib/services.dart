@@ -140,6 +140,10 @@ Future<void> scheduleRandomPings() async {
   final start = prefs.getInt('active_hours_start') ?? 12;
   final end = prefs.getInt('active_hours_end') ?? 3;
 
+  for (var i = 100; i < 110; i++) {
+    await _notif.cancel(i);
+  }
+
   final random = Random();
   final texts = [
     'Пора отметить прогресс',
@@ -149,33 +153,38 @@ Future<void> scheduleRandomPings() async {
     'Отметка дня',
   ];
 
-  for (var i = 100; i < 110; i++) {
-    await _notif.cancel(i);
+  final now = DateTime.now();
+
+  // Полное окно активности: сегодня или со следующего дня.
+  var windowStart = DateTime(now.year, now.month, now.day, start);
+  if (!windowStart.isAfter(now)) {
+    windowStart = windowStart.add(const Duration(days: 1));
+  }
+  DateTime windowEnd(DateTime s) => start > end
+      ? s.add(Duration(hours: 24 - start + end))
+      : s.add(Duration(hours: end - start));
+
+  var effectiveStart = windowStart;
+  var effectiveEnd = windowEnd(windowStart);
+
+  // Если в сегодняшнем окне осталось мало времени, переносим пинги на следующее полное окно, чтобы они не сбивались в кучу.
+  const minSpacing = Duration(minutes: 45);
+  if (effectiveEnd.difference(effectiveStart) < minSpacing * count) {
+    effectiveStart = effectiveStart.add(const Duration(days: 1));
+    effectiveEnd = windowEnd(effectiveStart);
   }
 
-  final now = DateTime.now();
-  final startDate = start > end
-      ? DateTime(now.year, now.month, now.day + (now.hour < start ? 0 : 1), start)
-      : DateTime(now.year, now.month, now.day, start);
-  final endDate = start > end
-      ? startDate.add(Duration(hours: 24 - start + end))
-      : startDate.add(Duration(hours: end - start));
-
-  if (!endDate.isAfter(now)) return;
-  final effectiveStart = startDate.isAfter(now) ? startDate : now;
-  final windowMs = endDate.difference(effectiveStart).inMilliseconds;
+  final windowMs = effectiveEnd.difference(effectiveStart).inMilliseconds;
   if (windowMs <= 0) return;
 
-  final used = <int>{};
+  final slotMs = windowMs ~/ count;
   for (var i = 0; i < count; i++) {
-    final offset = random.nextInt(windowMs);
-    final ping = effectiveStart.add(Duration(milliseconds: offset));
-    var id = 100 + i;
-    var minute = ping.minute;
-    while (used.contains(minute)) {
-      minute = (minute + 1) % 60;
-    }
-    used.add(minute);
+    // Каждый пинг живёт в своём слоте и смещается случайно внутри него.
+    final jitter = slotMs > 1 ? random.nextInt((slotMs * 0.7).round()) : 0;
+    final ping = effectiveStart.add(
+      Duration(milliseconds: i * slotMs + jitter),
+    );
+    final id = 100 + i;
 
     await _notif.zonedSchedule(
       id,
