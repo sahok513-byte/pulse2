@@ -9,6 +9,10 @@ import 'database.dart';
 import 'models.dart';
 import 'app_locale.dart';
 import 'custom_icons.dart';
+import 'icons/pulse_icons.dart';
+import 'toys_screen.dart';
+import 'wardrobe_catalog.dart';
+import 'wardrobe_catalog_screen.dart';
 
 class InventoryScreen extends StatefulWidget {
   const InventoryScreen({super.key});
@@ -943,8 +947,101 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
+  Widget _catalogCard(
+    String title,
+    String subtitle,
+    String icon,
+    Widget screen,
+  ) {
+    return GestureDetector(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => screen),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    const Color(0xFF9D4EDD).withValues(alpha: 0.4),
+                    const Color(0xFF16161A),
+                  ],
+                ),
+                border: Border.all(
+                  color: const Color(0xFF9D4EDD).withValues(alpha: 0.4),
+                ),
+              ),
+              child: Center(child: PulseIcon(icon, size: 30)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _inventoryIcon(String subtype) {
+    return Container(
+      width: 60,
+      height: 60,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF9D4EDD).withValues(alpha: 0.4),
+            const Color(0xFF16161A),
+          ],
+        ),
+        border: Border.all(
+          color: const Color(0xFF9D4EDD).withValues(alpha: 0.4),
+        ),
+      ),
+      child: Center(
+        child: PulseIcon(WardrobeCatalog.iconForSubtype(subtype), size: 36),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final t = AppLocale.instance.t;
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton(
@@ -955,7 +1052,30 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : _items.isEmpty
+          : Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+            child: Column(
+              children: [
+                _catalogCard(
+                  t('Каталог вещей'),
+                  t('Одежда, бельё, костюмы и аксессуары'),
+                  PulseIcons.dress,
+                  const WardrobeCatalogScreen(),
+                ),
+                const SizedBox(height: 8),
+                _catalogCard(
+                  t('Игрушки 18+'),
+                  t('Каталог с фильтрами, поиском и избранным'),
+                  PulseIcons.vibrator,
+                  const ToysScreen(),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _items.isEmpty
           ? Center(
         child: Text(
           AppLocale.instance
@@ -1008,7 +1128,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       ),
                     ),
                   )
-                      : getIconForSubtype(item.subtype),
+                      : _inventoryIcon(item.subtype),
                   const SizedBox(width: 15),
                   Expanded(
                     child: Column(
@@ -1068,6 +1188,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ),
           );
         },
+      ),
+          ),
+        ],
       ),
     );
   }

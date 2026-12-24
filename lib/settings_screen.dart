@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_locale.dart';
 import 'belt_settings_screen.dart';
+import 'icons/pulse_icons.dart';
 import 'hypno_settings_screen.dart';
 import 'notifications_settings_screen.dart';
 import 'privacy_settings_screen.dart';
@@ -8,6 +9,7 @@ import 'schedule_settings_screen.dart';
 import 'settings_icons.dart';
 import 'stats_screen.dart';
 import 'tasks_settings_screen.dart';
+import 'toys_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -127,6 +129,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           _hubCard(
+            iconKey: '',
+            leading: const PulseIcon(PulseIcons.vibrator, size: 40),
+            title: t('Игрушки 18+'),
+            subtitle: t('Каталог, фильтры и избранное'),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const ToysScreen()),
+            ),
+          ),
+          _hubCard(
             iconKey: 'notifications',
             title: t('Уведомления'),
             subtitle: t('Профиль, случайные пинки, напоминание'),
@@ -173,6 +185,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _hubCard({
     required String iconKey,
+    Widget? leading,
     required String title,
     required String subtitle,
     required VoidCallback onTap,
@@ -189,7 +202,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         child: Row(
           children: [
-            getSettingsIcon(iconKey, size: 44),
+            leading ?? getSettingsIcon(iconKey, size: 44),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
