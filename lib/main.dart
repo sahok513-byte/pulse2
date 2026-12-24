@@ -26,6 +26,7 @@ import 'rewards_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
+import 'icons/nav_icons.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -183,28 +184,23 @@ class _MainScreenState extends State<MainScreen> {
               setState(() => _currentIndex = index),
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.today_outlined),
-              selectedIcon: const Icon(Icons.today),
+              icon: NavIcon(NavIcons.today, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.today, size: 26),
               label: t('Сегодня'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.book_outlined),
-              selectedIcon: const Icon(Icons.book),
+              icon: NavIcon(NavIcons.diary, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.diary, size: 26),
               label: t('Дневник'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.checkroom_outlined),
-              selectedIcon: const Icon(Icons.checkroom),
+              icon: NavIcon(NavIcons.wardrobe, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.wardrobe, size: 26),
               label: t('Гардероб'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.redeem_outlined),
-              selectedIcon: const Icon(Icons.redeem),
+              icon: NavIcon(NavIcons.rewards, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.rewards, size: 26),
               label: t('Награды'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings),
+              icon: NavIcon(NavIcons.settings, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.settings, size: 26),
               label: t('Настройки'),
             ),
           ],
