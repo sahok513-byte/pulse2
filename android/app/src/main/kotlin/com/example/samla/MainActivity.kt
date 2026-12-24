@@ -72,14 +72,12 @@ class MainActivity : FlutterActivity() {
         val pm = packageManager
         val pkg = packageName
 
-        // 1. Включаем целевой алиас
         pm.setComponentEnabledSetting(
             target,
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
             PackageManager.DONT_KILL_APP
         )
 
-        // 2. Остальные отключаем с задержкой (без broadcast!)
         Handler(Looper.getMainLooper()).postDelayed({
             aliasMap.forEach { (k, alias) ->
                 if (k != key) {

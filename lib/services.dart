@@ -4,7 +4,9 @@ import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:intl/intl.dart';
 import 'dart:math';
+import 'achievements.dart';
 import 'database.dart';
+import 'app_locale.dart';
 import 'models.dart';
 
 final FlutterLocalNotificationsPlugin _notif =
@@ -95,13 +97,14 @@ Future<void> scheduleDailyReminder(int hour) async {
   await _notif.zonedSchedule(
     0,
     'Pulse',
-    'Проверь задания: ночью невыполненные станут проваленными',
+    AppLocale.instance.t('Проверь задания: ночью невыполненные станут проваленными'),
     tz.TZDateTime.from(next, tz.local),
-    const NotificationDetails(
+    NotificationDetails(
       android: AndroidNotificationDetails(
         'pulse_daily',
-        'Напоминания',
-        channelDescription: 'Вечерняя проверка заданий',
+        AppLocale.instance.t('Напоминания'),
+        channelDescription:
+            AppLocale.instance.t('Вечерняя проверка заданий'),
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),
@@ -140,53 +143,61 @@ Future<void> scheduleRandomPings() async {
   final start = prefs.getInt('active_hours_start') ?? 12;
   final end = prefs.getInt('active_hours_end') ?? 3;
 
-  final random = Random();
-  final texts = [
-    'Пора отметить прогресс',
-    'Таймер идёт',
-    'Загляни в Pulse',
-    'Как дела?',
-    'Отметка дня',
-  ];
-
   for (var i = 100; i < 110; i++) {
     await _notif.cancel(i);
   }
 
-  final now = DateTime.now();
-  final startDate = start > end
-      ? DateTime(now.year, now.month, now.day + (now.hour < start ? 0 : 1), start)
-      : DateTime(now.year, now.month, now.day, start);
-  final endDate = start > end
-      ? startDate.add(Duration(hours: 24 - start + end))
-      : startDate.add(Duration(hours: end - start));
+  final random = Random();
+  final texts = [
+    AppLocale.instance.t('Пора отметить прогресс'),
+    AppLocale.instance.t('Таймер идёт'),
+    AppLocale.instance.t('Загляни в Pulse'),
+    AppLocale.instance.t('Как дела?'),
+    AppLocale.instance.t('Отметка дня'),
+  ];
 
-  if (!endDate.isAfter(now)) return;
-  final effectiveStart = startDate.isAfter(now) ? startDate : now;
-  final windowMs = endDate.difference(effectiveStart).inMilliseconds;
+  final now = DateTime.now();
+
+  var windowStart = DateTime(now.year, now.month, now.day, start);
+  if (!windowStart.isAfter(now)) {
+    windowStart = windowStart.add(const Duration(days: 1));
+  }
+  DateTime windowEnd(DateTime s) => start > end
+      ? s.add(Duration(hours: 24 - start + end))
+      : s.add(Duration(hours: end - start));
+
+  var effectiveStart = windowStart;
+  var effectiveEnd = windowEnd(windowStart);
+
+  const minSpacing = Duration(minutes: 45);
+  if (effectiveEnd.difference(effectiveStart) < minSpacing * count) {
+    effectiveStart = effectiveStart.add(const Duration(days: 1));
+    effectiveEnd = windowEnd(effectiveStart);
+  }
+
+  final windowMs = effectiveEnd.difference(effectiveStart).inMilliseconds;
   if (windowMs <= 0) return;
 
-  final used = <int>{};
+  final slotMs = windowMs ~/ count;
   for (var i = 0; i < count; i++) {
-    final offset = random.nextInt(windowMs);
-    final ping = effectiveStart.add(Duration(milliseconds: offset));
-    var id = 100 + i;
-    var minute = ping.minute;
-    while (used.contains(minute)) {
-      minute = (minute + 1) % 60;
-    }
-    used.add(minute);
+
+    final jitter = slotMs > 1 ? random.nextInt((slotMs * 0.7).round()) : 0;
+    final ping = effectiveStart.add(
+      Duration(milliseconds: i * slotMs + jitter),
+    );
+    final id = 100 + i;
 
     await _notif.zonedSchedule(
       id,
       'Pulse',
       texts[random.nextInt(texts.length)],
       tz.TZDateTime.from(ping, tz.local),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'pulse_daily',
-          'Напоминания',
-          channelDescription: 'Вечерняя проверка заданий',
+          AppLocale.instance.t('Напоминания'),
+          channelDescription:
+              AppLocale.instance.t('Вечерняя проверка заданий'),
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
         ),
@@ -227,13 +238,14 @@ Future<void> scheduleBeltCheckReminder(TaskItem task) async {
     await _notif.zonedSchedule(
       id,
       'Pulse',
-      'Пора подтвердить ношение',
+      AppLocale.instance.t('Пора подтвердить ношение'),
       tz.TZDateTime.from(target, tz.local),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'pulse_belt',
-          'Проверка пояса',
-          channelDescription: 'Напоминание подтвердить ношение',
+          AppLocale.instance.t('Проверка пояса'),
+          channelDescription:
+              AppLocale.instance.t('Напоминание подтвердить ношение'),
           importance: Importance.high,
           priority: Priority.high,
         ),
@@ -262,6 +274,10 @@ Future<void> updateStreak() async {
   if (last == yesterday) {
     streak++;
   } else {
+    if (last != null && streak >= 3) {
+      final comebacks = prefs.getInt('streak_comeback_count') ?? 0;
+      await prefs.setInt('streak_comeback_count', comebacks + 1);
+    }
     streak = 1;
   }
   await prefs.setInt('streak_count', streak);
@@ -277,58 +293,16 @@ Future<void> updateStreak() async {
   }
 }
 
-Future<void> checkAchievements() async {
+Future<List<String>> checkAchievements() async {
   final db = DatabaseHelper.instance;
-  final tasks = await db.getTasks();
-  final done = tasks.where((t) => t.status == 'done').toList();
-
-  final prefs = await SharedPreferences.getInstance();
-  final streak = prefs.getInt('streak_count') ?? 0;
-  final points = await db.getPoints();
-
-  if (done.isNotEmpty) await db.unlockAchievement('first_task');
-  if (done.any((t) => t.category.startsWith('walk_'))) {
-    await db.unlockAchievement('walk_first');
+  final stats = await collectAchievementStats();
+  final unlocked = (await db.getAchievements()).map((a) => a.key).toSet();
+  final toUnlock = achievementIdsToUnlock(stats, unlocked);
+  final fresh = <String>[];
+  for (final id in toUnlock) {
+    if (await db.unlockAchievement(id)) fresh.add(id);
   }
-  if (done.any((t) => t.category == 'chastity')) {
-    await db.unlockAchievement('chastity_done');
-  }
-  if (done.where((t) => t.category == 'clean_home').length >= 10) {
-    await db.unlockAchievement('clean_10');
-  }
-  if (done.where((t) => t.category == 'voice').length >= 50) {
-    await db.unlockAchievement('voice_50');
-  }
-  if (streak >= 7) await db.unlockAchievement('daily_7');
-  if (streak >= 30) await db.unlockAchievement('daily_30');
-  if (points >= 1000) await db.unlockAchievement('points_1000');
-
-  final doneCombos = done.where((t) => t.isCombo || t.kind == 'combo').toList();
-  if (doneCombos.isNotEmpty) await db.unlockAchievement('first_combo');
-  if (doneCombos.length >= 5) await db.unlockAchievement('combo_5');
-  if (doneCombos.any((t) => t.slotCost >= 4)) {
-    await db.unlockAchievement('combo_big');
-  }
-
-  if (done.any((t) => t.isBeltOrBg && t.lastCheckAt != null)) {
-    await db.unlockAchievement('belt_check');
-  }
-
-  final reports = prefs.getInt('challeng_reports_count') ?? 0;
-  if (reports >= 1) await db.unlockAchievement('first_report');
-  if (reports >= 10) await db.unlockAchievement('challenger_10');
-  if ((prefs.getInt('challeng_extreme_count') ?? 0) >= 1) {
-    await db.unlockAchievement('extreme_report');
-  }
-  if ((prefs.getInt('challeng_body_count') ?? 0) >= 1) {
-    await db.unlockAchievement('body_inscription');
-  }
-  if ((prefs.getInt('challeng_no_reroll_count') ?? 0) >= 5) {
-    await db.unlockAchievement('no_rerolls_5');
-  }
-  if ((prefs.getInt('challeng_speed_count') ?? 0) >= 1) {
-    await db.unlockAchievement('speedrunner');
-  }
+  return fresh;
 }
 Future<bool> isNotificationPermissionGranted() async {
   try {

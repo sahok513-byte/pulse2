@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_locale.dart';
+import 'hypno_phrases.dart';
 import 'hypno_words_screen.dart';
 import 'settings_icons.dart';
 import 'settings_widgets.dart';
@@ -20,6 +21,8 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
   bool _hypnoVoiceEnabled = true;
   double _hypnoVoiceRate = 0.9;
   double _hypnoVoicePitch = 0.9;
+  String _phraseLevel = HypnoPhrases.levelMedium;
+  Set<String> _phraseFetishes = {};
 
   @override
   void initState() {
@@ -29,6 +32,11 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
 
   Future<void> _load() async {
     final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList('hypno_fetishes') ?? const <String>[];
+    final filtered = saved.where(HypnoPhrases.isValidId).toSet();
+    if (filtered.length != saved.length) {
+      await prefs.setStringList('hypno_fetishes', filtered.toList());
+    }
     if (!mounted) return;
     setState(() {
       _hypnoDurationMin = prefs.getInt('hypno_duration_min') ?? 60;
@@ -37,6 +45,11 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
       _hypnoVoiceEnabled = prefs.getBool('hypno_voice_enabled') ?? true;
       _hypnoVoiceRate = prefs.getDouble('hypno_voice_rate') ?? 0.9;
       _hypnoVoicePitch = prefs.getDouble('hypno_voice_pitch') ?? 0.9;
+      final savedLevel = prefs.getString('hypno_phrases_level');
+      _phraseLevel = HypnoPhrases.levels.contains(savedLevel)
+          ? savedLevel!
+          : HypnoPhrases.levelMedium;
+      _phraseFetishes = saved.where(HypnoPhrases.isValidId).toSet();
       _isLoading = false;
     });
   }
@@ -46,6 +59,89 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
     if (value is bool) await prefs.setBool(key, value);
     if (value is int) await prefs.setInt(key, value);
     if (value is double) await prefs.setDouble(key, value);
+    if (value is String) await prefs.setString(key, value);
+    if (value is List<String>) await prefs.setStringList(key, value);
+  }
+
+  Future<void> _toggleFetish(String id) async {
+    final next = Set<String>.from(_phraseFetishes);
+    if (next.contains(id)) {
+      next.remove(id);
+    } else {
+      next.add(id);
+    }
+    setState(() => _phraseFetishes = next);
+    await _save('hypno_fetishes', next.toList());
+  }
+
+  Widget _levelChip(String level) {
+    final t = AppLocale.instance.t;
+    final selected = _phraseLevel == level;
+    return GestureDetector(
+      onTap: () {
+        setState(() => _phraseLevel = level);
+        _save('hypno_phrases_level', level);
+      },
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFF5B2E7F) : const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(
+            color: selected ? const Color(0xFF9D4EDD) : Colors.white12,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            t(HypnoPhrases.levelLabelKey(level)),
+            style: TextStyle(
+              fontSize: 13,
+              color: selected ? Colors.white : Colors.grey,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _fetishChip(HypnoFetish fetish) {
+    final t = AppLocale.instance.t;
+    final selected = _phraseFetishes.contains(fetish.id);
+    return GestureDetector(
+      onTap: () => _toggleFetish(fetish.id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: selected
+              ? const Color(0xFF9D4EDD).withValues(alpha: 0.3)
+              : const Color(0xFF16161A),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: selected ? const Color(0xFF9D4EDD) : Colors.white12,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected) ...[
+              const Icon(Icons.check, size: 15, color: Color(0xFFC77DFF)),
+              const SizedBox(width: 5),
+            ],
+            Text(
+              t(fetish.nameKey),
+              style: TextStyle(
+                fontSize: 12.5,
+                color: selected ? Colors.white : Colors.grey,
+                fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -155,6 +251,48 @@ class _HypnoSettingsScreenState extends State<HypnoSettingsScreen> {
               _save('hypno_voice_pitch', v);
             },
           ),
+          const Divider(color: Colors.white10),
+          settingsSectionTitle(t('Фразы гипноза')),
+          Text(
+            t('Уровень фраз'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              for (final level in HypnoPhrases.levels)
+                Expanded(child: _levelChip(level)),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            t('Активные фетиши'),
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t('Фразы подбираются по активным фетишам. Если ничего не выбрано — звучат общие фразы.'),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: HypnoPhrases.fetishes
+                .map((f) => _fetishChip(f))
+                .toList(),
+          ),
+          if (_phraseFetishes.isNotEmpty)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () {
+                  setState(() => _phraseFetishes = {});
+                  _save('hypno_fetishes', <String>[]);
+                },
+                child: Text(t('Сбросить выбор')),
+              ),
+            ),
           const Divider(color: Colors.white10),
           settingsSectionTitle(t('Гипно-слова')),
           ListTile(

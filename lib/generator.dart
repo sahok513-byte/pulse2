@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'app_locale.dart';
 import 'models.dart';
 import 'combo_engine.dart';
 import 'hypno_engine.dart';
@@ -170,22 +171,24 @@ class TaskGenerator {
     final tasks = <TaskItem>[];
 
     if (disabledCategories['water'] != true) {
+      final t = AppLocale.instance.t;
       tasks.add(TaskItem(
-        title: 'Вода 2 л', subtitle: 'Выпить за день',
+        title: t('Вода 2 л'), subtitle: t('Выпить за день'),
         zone: 'practice', slot: 'habit', status: 'planned',
         reward: 15, penalty: 15, intensity: 1, kind: 'daily',
         category: 'water',
-        hint: 'Ставь бутылку на видное место. Пол-литра каждые пару часов — и к вечеру норма закрыта.',
+        hint: t('Ставь бутылку на видное место. Пол-литра каждые пару часов — и к вечеру норма закрыта.'),
       ));
     }
 
     if (disabledCategories['posture'] != true) {
       tasks.add(TaskItem(
-        title: 'Осанка', subtitle: 'Держать спину 30 мин',
+        title: AppLocale.instance.t('Осанка'),
+        subtitle: AppLocale.instance.t('Держать спину 30 мин'),
         zone: 'practice', slot: 'habit', status: 'planned',
         reward: 15, penalty: 15, intensity: 1, kind: 'daily',
         durationSec: 1800, category: 'posture',
-        hint: 'Проверка: лопатки, затылок и поясница касаются стены. Подбородок — параллельно полу.',
+        hint: AppLocale.instance.t('Проверка: лопатки, затылок и поясница касаются стены. Подбородок — параллельно полу.'),
       ));
     }
 
@@ -194,23 +197,27 @@ class TaskGenerator {
       final line = isDialogue
           ? _pick(_voiceBrave)
           : (tier == 1 ? _pick(_voiceNovice) : _pick(_voiceStandard));
+      final t = AppLocale.instance.t;
       tasks.add(TaskItem(
-        title: 'Голос',
-        subtitle: isDialogue ? 'Озвучь диалог по ролям' : 'Произнеси вслух',
+        title: t('Голос'),
+        subtitle: isDialogue
+            ? t('Озвучь диалог по ролям')
+            : t('Произнеси вслух'),
         zone: 'practice', slot: 'habit', status: 'planned',
         reward: 15, penalty: 15, intensity: isDialogue ? 2 : 1, kind: 'daily',
         category: 'voice',
-        hint: line,
+        hint: t(line),
       ));
     }
 
     if (disabledCategories['skincare'] != true) {
       tasks.add(TaskItem(
-        title: 'Уход за кожей', subtitle: 'Вечерний ритуал',
+        title: AppLocale.instance.t('Уход за кожей'),
+        subtitle: AppLocale.instance.t('Вечерний ритуал'),
         zone: 'practice', slot: 'habit', status: 'planned',
         reward: 15, penalty: 15, intensity: 1, kind: 'daily',
         category: 'skincare',
-        hint: 'Очищение → тоник → крем. Три шага, пять минут — и кожа скажет спасибо.',
+        hint: AppLocale.instance.t('Очищение → тоник → крем. Три шага, пять минут — и кожа скажет спасибо.'),
       ));
     }
 
@@ -880,13 +887,18 @@ class TaskGenerator {
       if (addSec <= 0) return null;
       final addReward = ((tpl['reward'] as int) * 0.5).round();
       final timeStr = addSec >= 3600
-          ? '${addSec ~/ 3600} ч'
-          : '${addSec ~/ 60} мин';
+          ? AppLocale.instance.tf('{n} ч', {'n': '${addSec ~/ 3600}'})
+          : AppLocale.instance.tf('{n} мин', {'n': '${addSec ~/ 60}'});
       return GenResult(
         extendTaskId: selected.extendTarget!.id,
         addSec: addSec,
         addReward: addReward,
-        message: '${tpl['title']} — продление: +$timeStr, +$addReward ⭐',
+        message: AppLocale.instance.tf(
+            '{title} — продление: +{time}, +{reward} ⭐', {
+          'title': AppLocale.instance.t(tpl['title'] as String),
+          'time': timeStr,
+          'reward': '$addReward',
+        }),
       );
     }
 
@@ -899,14 +911,16 @@ class TaskGenerator {
       final pen = HypnoEngine.calculatePenalty(members, hSec);
       final idsStr = autoIds.isEmpty ? null : autoIds.join(',');
       final count = members.length;
+      final dur = HypnoEngine.formatDuration(hSec);
+      final t = AppLocale.instance.t;
       final subtitleStr = count == 0
-          ? 'Погружение · ${HypnoEngine.formatDuration(hSec)}'
-          : 'В гипнозе: $count · ${HypnoEngine.formatDuration(hSec)}';
+          ? '${t('Погружение')} · $dur'
+          : '${t('В гипнозе:')} $count · $dur';
       return GenResult(
         newTask: TaskItem(
-          title: 'Гипноз',
+          title: t('Гипноз'),
           subtitle: belt != null && count == 0
-              ? 'С поясом · ${HypnoEngine.formatDuration(hSec)}'
+              ? '${t('С поясом')} · $dur'
               : subtitleStr,
           zone: 'practice',
           slot: 'habit',
@@ -918,7 +932,7 @@ class TaskGenerator {
           bpm: null,
           finisherText: null,
           kind: 'hypno',
-          hint: _hintFor('hypno', tier),
+          hint: _localizedHint('hypno', tier),
           category: 'hypno',
           hypnoMembers: idsStr,
           hypnoDurationSec: hSec,
@@ -941,8 +955,8 @@ class TaskGenerator {
       vars['pumps'] = itemAttrs['pumps'];
     }
 
-    String title = vars['title'] as String;
-    String subtitle = vars['subtitle'] as String;
+    String title = AppLocale.instance.t(vars['title'] as String);
+    String subtitle = AppLocale.instance.t(vars['subtitle'] as String);
     for (final key in vars.keys) {
       if (key != 'title' && key != 'subtitle' && key != 'zone' && key != 'slot' &&
           key != 'reward' && key != 'penalty' && key != 'intensity' && key != 'bpm' &&
@@ -957,11 +971,12 @@ class TaskGenerator {
     if (tpl['epic'] == true) {
       reward = (reward * 2).round();
       penalty = (penalty * 2).round();
-      subtitle = '$subtitle · Эпик ×2';
+      subtitle = '$subtitle · ${AppLocale.instance.t('Эпик ×2')}';
     } else if (tpl['rare'] == true) {
       reward = (reward * 1.5).round();
       penalty = (penalty * 1.5).round();
-      subtitle = '$subtitle · Редкое ×1.5';
+      subtitle =
+          '$subtitle · ${AppLocale.instance.t('Редкое ×1.5')}';
     }
 
     int? durationSec;
@@ -972,7 +987,7 @@ class TaskGenerator {
     }
 
     int intensityVal = tpl['intensity'] as int;
-    String? hint = _hintFor(selected.category, tier);
+    String? hint = _localizedHint(selected.category, tier);
 
     if (selected.category == 'beads') {
       final maxSections = int.tryParse('${item?.attrs['sections'] ?? ''}') ?? 4;
@@ -980,12 +995,20 @@ class TaskGenerator {
       final sections = isFull ? maxSections : 1 + _random.nextInt(maxSections);
       final holdMin = isFull ? 10 + maxSections * 2 : 4 + sections * 2;
       reward = 6 * sections + 4;
-      title = isFull ? 'Бусы: все $maxSections сек.' : 'Бусы: $sections/$maxSections сек.';
+      title = isFull
+          ? AppLocale.instance
+              .tf('Бусы: все {n} сек.', {'n': '$maxSections'})
+          : AppLocale.instance.tf('Бусы: {n}/{max} сек.',
+              {'n': '$sections', 'max': '$maxSections'});
       if (isFull) {
         reward = (reward * 1.5).round();
-        subtitle = 'Полное погружение, держать $holdMin мин · Редкое ×1.5';
+        subtitle = AppLocale.instance.tf(
+            'Полное погружение, держать {min} мин · Редкое ×1.5',
+            {'min': '$holdMin'});
       } else {
-        subtitle = 'Вставить $sections сек., держать $holdMin мин';
+        subtitle = AppLocale.instance.tf(
+            'Вставить {n} сек., держать {min} мин',
+            {'n': '$sections', 'min': '$holdMin'});
       }
       penalty = reward;
       intensityVal = sections <= 3 ? 1 : (sections <= 6 ? 2 : 3);
@@ -1023,23 +1046,27 @@ class TaskGenerator {
 
       if (costume != null && _random.nextDouble() < 0.8) {
         resultItem = costume;
-        parts.add('в образе ${_costumeGenitive[costume.subtype] ?? 'в костюме'}');
+        parts.add(AppLocale.instance.tf('в образе {name}', {
+          'name': AppLocale.instance
+              .t(_costumeGenitive[costume.subtype] ?? 'в костюме'),
+        }));
         reward += 20; penalty += 20;
-        hint = _hintFor(costume.subtype, tier);
+        hint = _localizedHint(costume.subtype, tier);
       } else if (heels != null && _random.nextDouble() < 0.5) {
         resultItem = heels;
-        parts.add('на каблуках');
+        parts.add(AppLocale.instance.t('на каблуках'));
         reward += 15; penalty += 15;
       }
       if (plug != null && _random.nextDouble() < 0.5) {
         resultItem ??= plug;
-        parts.add('с пробкой');
+        parts.add(AppLocale.instance.t('с пробкой'));
         reward += 15; penalty += 15;
-        hint ??= _hintFor('plug', tier);
+        hint ??= _localizedHint('plug', tier);
       }
 
       if (parts.isNotEmpty) {
-        title = 'Уборка ${parts.join(', ')}';
+        title = AppLocale.instance
+            .tf('Уборка {parts}', {'parts': parts.join(', ')});
         intensityVal = parts.length >= 2 ? 3 : 2;
       }
     }
@@ -1048,7 +1075,8 @@ class TaskGenerator {
     if (selected.category == 'chastity') {
       final hasVibrator = inventory.any((i) => i.subtype == 'vibrator');
       if (hasVibrator) {
-        finisherText = 'По завершении — разрядка вибратором';
+        finisherText =
+            AppLocale.instance.t('По завершении — разрядка вибратором');
       }
     }
 
@@ -1087,6 +1115,11 @@ class TaskGenerator {
     }
 
     return GenResult(newTask: newTask);
+  }
+
+  String? _localizedHint(String category, int tier) {
+    final hint = _hintFor(category, tier);
+    return hint == null ? null : AppLocale.instance.t(hint);
   }
 
   String? _hintFor(String category, int tier) {

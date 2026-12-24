@@ -5,6 +5,7 @@ import 'package:home_widget/home_widget.dart';
 import 'app_locale.dart';
 import 'database.dart';
 import 'models.dart';
+import 'services.dart';
 
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -91,6 +92,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       shiftEnd: end,
       isDayOff: isDayOff,
     ));
+    await checkAchievements();
     await _loadSchedule();
     await _updateWidgetData();
   }
@@ -111,12 +113,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         builder: (context, setState) => AlertDialog(
           backgroundColor: const Color(0xFF16161A),
           title:
-              Text(DateFormat('d MMMM', 'ru').format(DateTime.parse(date))),
+              Text(DateFormat('d MMMM', AppLocale.instance.lang)
+                  .format(DateTime.parse(date))),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SwitchListTile(
-                title: const Text('Выходной'),
+                title: Text(AppLocale.instance.t('Выходной')),
                 value: isDayOff,
                 activeThumbColor: const Color(0xFF9D4EDD),
                 onChanged: (v) => setState(() => isDayOff = v),
@@ -124,9 +127,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               if (!isDayOff) ...[
                 TextField(
                   controller: startCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Начало смены',
-                      labelStyle: TextStyle(color: Colors.grey)),
+                  decoration: InputDecoration(
+                      labelText: AppLocale.instance.t('Начало смены'),
+                      labelStyle: const TextStyle(color: Colors.grey)),
                   onTap: () async {
                     final t = await showTimePicker(
                         context: context,
@@ -140,9 +143,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: endCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Конец смены',
-                      labelStyle: TextStyle(color: Colors.grey)),
+                  decoration: InputDecoration(
+                      labelText: AppLocale.instance.t('Конец смены'),
+                      labelStyle: const TextStyle(color: Colors.grey)),
                   onTap: () async {
                     final t = await showTimePicker(
                         context: context,
@@ -164,8 +167,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 await _updateWidgetData();
                 if (context.mounted) Navigator.pop(context);
               },
-              child: const Text('Удалить',
-                  style: TextStyle(color: Colors.redAccent)),
+              child: Text(AppLocale.instance.t('Удалить'),
+                  style: const TextStyle(color: Colors.redAccent)),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -181,7 +184,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 );
                 Navigator.pop(context);
               },
-              child: const Text('Сохранить'),
+              child: Text(AppLocale.instance.t('Сохранить')),
             ),
           ],
         ),
@@ -196,7 +199,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF16161A),
-        title: Text('Шаблон $pattern'),
+        title: Text(AppLocale.instance.tf('Шаблон: {n}', {'n': pattern})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -235,7 +238,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(AppLocale.instance.t('Отмена'))),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF9D4EDD),
@@ -243,7 +247,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             ),
             onPressed: () => Navigator.pop(
                 ctx, {'start': startCtrl.text, 'end': endCtrl.text}),
-            child: const Text('Применить'),
+            child: Text(AppLocale.instance.t('Применить')),
           ),
         ],
       ),
@@ -331,34 +335,35 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          DateFormat('MMMM yyyy', 'ru').format(_currentMonth),
+          DateFormat('MMMM yyyy', AppLocale.instance.lang)
+              .format(_currentMonth),
           style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
         actions: [
           if (!_selectionMode)
             IconButton(
               icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
-              tooltip: 'Очистить месяц',
+              tooltip: AppLocale.instance.t('Очистить месяц'),
               onPressed: () async {
                 final monthStr = DateFormat('yyyy-MM').format(_currentMonth);
                 final confirm = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
                     backgroundColor: const Color(0xFF16161A),
-                    title: const Text('Очистить месяц?'),
-                    content:
-                        const Text('Все смены за этот месяц будут удалены.'),
+                    title: Text(AppLocale.instance.t('Очистить месяц?')),
+                    content: Text(AppLocale.instance
+                        .t('Все смены за этот месяц будут удалены.')),
                     actions: [
                       TextButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Отмена')),
+                          child: Text(AppLocale.instance.t('Отмена'))),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
                           foregroundColor: Colors.white,
                         ),
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Удалить'),
+                        child: Text(AppLocale.instance.t('Удалить')),
                       ),
                     ],
                   ),
@@ -406,7 +411,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Выбрано: ${_selectedDates.length}',
+                            AppLocale.instance.tf(
+                                'Выбрано: {n}', {'n': '${_selectedDates.length}'}),
                             style: const TextStyle(
                               color: Color(0xFFC77DFF),
                               fontWeight: FontWeight.w600,
@@ -416,18 +422,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         TextButton(
                           onPressed: () =>
                               setState(() => _selectAllDays()),
-                          child: const Text('Выбрать все'),
+                          child: Text(AppLocale.instance.t('Выбрать все')),
                         ),
                         IconButton(
                           icon: const Icon(Icons.delete,
                               color: Colors.redAccent),
-                          tooltip: 'Удалить выбранные',
+                          tooltip: AppLocale.instance.t('Удалить выбранные'),
                           onPressed:
                               _selectedDates.isEmpty ? null : _deleteSelected,
                         ),
                         IconButton(
                           icon: const Icon(Icons.close),
-                          tooltip: 'Отмена',
+                          tooltip: AppLocale.instance.t('Отмена'),
                           onPressed: _exitSelectionMode,
                         ),
                       ],
@@ -438,8 +444,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   child: Row(
                     children: [
-                      const Text('Шаблон:',
-                          style: TextStyle(color: Colors.grey)),
+                      Text(AppLocale.instance.t('Шаблон:'),
+                          style: const TextStyle(color: Colors.grey)),
                       const SizedBox(width: 10),
                       ...['5/2', '2/2', '3/1', '3/3'].map((p) => Padding(
                             padding: const EdgeInsets.only(right: 8),
@@ -456,7 +462,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Row(
-                    children: ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+                    children: [
+                      AppLocale.instance.t('Пн'),
+                      AppLocale.instance.t('Вт'),
+                      AppLocale.instance.t('Ср'),
+                      AppLocale.instance.t('Чт'),
+                      AppLocale.instance.t('Пт'),
+                      AppLocale.instance.t('Сб'),
+                      AppLocale.instance.t('Вс'),
+                    ]
                         .map((d) => Expanded(
                               child: Center(
                                 child: Text(d,
@@ -571,7 +585,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                                 ),
                               if (hasNightContinuation)
                                 Text(
-                                  'до ${prevShift!.shiftEnd!.substring(0, 5)}',
+                                  AppLocale.instance.tf('до {time}', {
+                                    'time':
+                                        prevShift.shiftEnd!.substring(0, 5)
+                                  }),
                                   style: const TextStyle(
                                       color: Color(0xFFC77DFF), fontSize: 8),
                                 ),

@@ -5,6 +5,8 @@ import 'database.dart';
 import 'models.dart';
 import 'generator.dart';
 import 'combo_engine.dart';
+import 'app_locale.dart';
+import 'services.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -26,6 +28,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
   }
 
   Future<void> _load() async {
+    await checkAchievements();
     final prefs = await SharedPreferences.getInstance();
     final pts = await DatabaseHelper.instance.getPoints();
     if (!mounted) return;
@@ -41,10 +44,10 @@ class _RewardsScreenState extends State<RewardsScreen> {
 
   String _freedomLeft() {
     final left = _freedomUntil - DateTime.now().millisecondsSinceEpoch;
-    if (left <= 0) return '0 мин';
+    if (left <= 0) return AppLocale.instance.tf('{n} мин', {'n': '0'});
     final h = left ~/ 3600000;
     final m = (left % 3600000) ~/ 60000;
-    return '$h ч $m мин';
+    return AppLocale.instance.tf('{h} ч {m} мин', {'h': '$h', 'm': '$m'});
   }
 
   Future<bool> _confirm(String title, int price) async {
@@ -53,12 +56,13 @@ class _RewardsScreenState extends State<RewardsScreen> {
           builder: (ctx) => AlertDialog(
             backgroundColor: const Color(0xFF16161A),
             title: Text(title),
-            content: Text('Списать $price баллов?'),
+            content: Text(AppLocale.instance
+                .tf('Списать {n} баллов?', {'n': '$price'})),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Отмена',
-                    style: TextStyle(color: Colors.grey)),
+                child: Text(AppLocale.instance.t('Отмена'),
+                    style: const TextStyle(color: Colors.grey)),
               ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
@@ -66,7 +70,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
                   foregroundColor: Colors.white,
                 ),
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Купить'),
+                child: Text(AppLocale.instance.t('Купить')),
               ),
             ],
           ),
@@ -124,7 +128,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final planned =
         tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
-      _snack('Нет запланированных заданий для переброса');
+      _snack(AppLocale.instance.t('Нет запланированных заданий для переброса'));
       return;
     }
     final target = planned.first;
@@ -153,14 +157,17 @@ class _RewardsScreenState extends State<RewardsScreen> {
       level: prefs.getString('active_preset') ?? 'custom',
     );
     if (result == null) {
-      _snack('Перебросить не получилось: нет доступных заданий');
+      _snack(AppLocale.instance
+          .t('Перебросить не получилось: нет доступных заданий'));
       return;
     }
     if (_points < 30) {
-      _snack('Не хватает баллов: нужно 30, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '30', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Переброс задания', 30)) return;
+    if (!await _confirm(AppLocale.instance.t('Переброс задания'), 30)) return;
 
     if (forceRare) {
       await prefs.setBool('force_rare', false);
@@ -198,16 +205,19 @@ class _RewardsScreenState extends State<RewardsScreen> {
       if (target.id != null) {
         await DatabaseHelper.instance.deleteTask(target.id!);
       }
-      _snack('Переброс собрал комбо: ${combo.title}');
+      _snack(AppLocale.instance
+          .tf('Переброс собрал комбо: {title}', {'title': combo.title}));
     } else if (result.extendTaskId != null) {
       await DatabaseHelper.instance
           .extendTask(result.extendTaskId!, result.addSec, result.addReward);
-      _snack('Переброс превратился в продление: ${result.message}');
+      _snack(AppLocale.instance.tf(
+          'Переброс превратился в продление: {message}',
+          {'message': result.message ?? ''}));
     } else if (result.newTask != null) {
       final m = result.newTask!.toMap();
       m.remove('id');
       await DatabaseHelper.instance.updateTask(target.id!, m);
-      _snack('Задание заменено');
+      _snack(AppLocale.instance.t('Задание заменено'));
     }
     _load();
   }
@@ -217,15 +227,19 @@ class _RewardsScreenState extends State<RewardsScreen> {
     final planned =
         tasks.where((t) => t.status == 'planned' && t.kind != 'daily').toList();
     if (planned.isEmpty) {
-      _snack('Нет запланированных заданий');
+      _snack(AppLocale.instance.t('Нет запланированных заданий'));
       return;
     }
     final target = planned.first;
     if (_points < 50) {
-      _snack('Не хватает баллов: нужно 50, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '50', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Отмена без штрафа', 50)) return;
+    if (!await _confirm(AppLocale.instance.t('Отмена без штрафа'), 50)) {
+      return;
+    }
 
     await DatabaseHelper.instance.addPointsLog(PointsLog(
       taskId: target.id ?? 0,
@@ -234,16 +248,18 @@ class _RewardsScreenState extends State<RewardsScreen> {
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
     await DatabaseHelper.instance.updateTaskStatus(target.id!, 'stopped');
-    _snack('Задание отменено без штрафа');
+    _snack(AppLocale.instance.t('Задание отменено без штрафа'));
     _load();
   }
 
   Future<void> _buyRare() async {
     if (_points < 100) {
-      _snack('Не хватает баллов: нужно 100, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '100', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Редкое задание', 100)) return;
+    if (!await _confirm(AppLocale.instance.t('Редкое задание'), 100)) return;
 
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('force_rare', true);
@@ -253,16 +269,19 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_rare',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    _snack('Следующее сгенерированное задание будет редким');
+    _snack(AppLocale.instance
+        .t('Следующее сгенерированное задание будет редким'));
     _load();
   }
 
   Future<void> _buyFreezeStreak() async {
     if (_points < 50) {
-      _snack('Не хватает баллов: нужно 50, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '50', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Заморозка стрика', 50)) return;
+    if (!await _confirm(AppLocale.instance.t('Заморозка стрика'), 50)) return;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('freeze_streak', true);
     await DatabaseHelper.instance.addPointsLog(PointsLog(
@@ -271,16 +290,18 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_freeze_streak',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    _snack('Заморозка стрика активирована');
+    _snack(AppLocale.instance.t('Заморозка стрика активирована'));
     _load();
   }
 
   Future<void> _buyDailySkip() async {
     if (_points < 40) {
-      _snack('Не хватает баллов: нужно 40, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '40', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Пропуск ежедневки', 40)) return;
+    if (!await _confirm(AppLocale.instance.t('Пропуск ежедневки'), 40)) return;
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     final today = _fmtDate(now);
@@ -291,16 +312,18 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_daily_skip',
       timestamp: now.millisecondsSinceEpoch,
     ));
-    _snack('Ежедневные задания пропущены на сегодня');
+    _snack(AppLocale.instance.t('Ежедневные задания пропущены на сегодня'));
     _load();
   }
 
   Future<void> _buyRefundPenalty() async {
     if (_points < 60) {
-      _snack('Не хватает баллов: нужно 60, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '60', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Снятие штрафа', 60)) return;
+    if (!await _confirm(AppLocale.instance.t('Снятие штрафа'), 60)) return;
     final logs = await DatabaseHelper.instance.getPointsLog();
     PointsLog? negative;
     for (final log in logs.reversed) {
@@ -323,16 +346,22 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_refund',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    _snack(negative == null ? 'Отрицательных записей нет' : 'Штраф снят');
+    _snack(negative == null
+        ? AppLocale.instance.t('Отрицательных записей нет')
+        : AppLocale.instance.t('Штраф снят'));
     _load();
   }
 
   Future<void> _buyExtraSlot() async {
     if (_points < 75) {
-      _snack('Не хватает баллов: нужно 75, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '75', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Дополнительный слот', 75)) return;
+    if (!await _confirm(AppLocale.instance.t('Дополнительный слот'), 75)) {
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     final now = DateTime.now();
     final midnight = DateTime(now.year, now.month, now.day + 1);
@@ -346,17 +375,20 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_extra_slot',
       timestamp: now.millisecondsSinceEpoch,
     ));
-    _snack('Дополнительный слот активен до полуночи');
+    _snack(AppLocale.instance.t('Дополнительный слот активен до полуночи'));
     _load();
   }
 
   Future<void> _buyFreedom(int hours, int price, String label) async {
     if (_freedomActive) {
-      _snack('Свобода уже активна (осталось ${_freedomLeft()})');
+      _snack(AppLocale.instance.tf('Свобода уже активна (осталось {time})',
+          {'time': _freedomLeft()}));
       return;
     }
     if (_points < price) {
-      _snack('Не хватает баллов: нужно $price, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '$price', 'points': '$_points'}));
       return;
     }
     if (!await _confirm(label, price)) return;
@@ -372,7 +404,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_freedom',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    _snack('$label активировано');
+    _snack(AppLocale.instance.tf('{label} активировано', {'label': label}));
     _load();
   }
 
@@ -386,18 +418,22 @@ class _RewardsScreenState extends State<RewardsScreen> {
       }
     }
     if (belt == null || belt.id == null) {
-      _snack('Активный пояс не найден');
+      _snack(AppLocale.instance.t('Активный пояс не найден'));
       return;
     }
     if ((belt.checkRerollsLeft ?? 0) >= 3) {
-      _snack('У пояса уже максимум рероллов');
+      _snack(AppLocale.instance.t('У пояса уже максимум рероллов'));
       return;
     }
     if (_points < 40) {
-      _snack('Не хватает баллов: нужно 40, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '40', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Сброс реролов проверки', 40)) return;
+    if (!await _confirm(AppLocale.instance.t('Сброс реролов проверки'), 40)) {
+      return;
+    }
 
     await DatabaseHelper.instance.updateTask(belt.id!, {
       'check_rerolls_left': 3,
@@ -408,7 +444,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_check_reroll',
       timestamp: DateTime.now().millisecondsSinceEpoch,
     ));
-    _snack('Рероллы проверки восстановлены (3)');
+    _snack(AppLocale.instance.t('Рероллы проверки восстановлены (3)'));
     _load();
   }
 
@@ -422,14 +458,18 @@ class _RewardsScreenState extends State<RewardsScreen> {
       }
     }
     if (belt == null || belt.id == null) {
-      _snack('Активный пояс не найден');
+      _snack(AppLocale.instance.t('Активный пояс не найден'));
       return;
     }
     if (_points < 60) {
-      _snack('Не хватает баллов: нужно 60, есть $_points');
+      _snack(AppLocale.instance.tf(
+          'Не хватает баллов: нужно {price}, есть {points}',
+          {'price': '60', 'points': '$_points'}));
       return;
     }
-    if (!await _confirm('Отсрочка проверки пояса', 60)) return;
+    if (!await _confirm(AppLocale.instance.t('Отсрочка проверки пояса'), 60)) {
+      return;
+    }
 
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final base = belt.checkDeadline ?? nowMs;
@@ -443,7 +483,7 @@ class _RewardsScreenState extends State<RewardsScreen> {
       reason: 'spend_check_delay',
       timestamp: nowMs,
     ));
-    _snack('Дедлайн фото-отчёта сдвинут на 12 часов');
+    _snack(AppLocale.instance.t('Дедлайн фото-отчёта сдвинут на 12 часов'));
     _load();
   }
 
@@ -456,8 +496,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
           : ListView(
               padding: const EdgeInsets.all(20),
               children: [
-                const Text('Награды',
-                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                Text(AppLocale.instance.t('Награды'),
+                    style: const TextStyle(
+                        fontSize: 28, fontWeight: FontWeight.bold)),
                 const SizedBox(height: 20),
                 Container(
                   padding: const EdgeInsets.all(20),
@@ -473,8 +514,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
                           style: const TextStyle(
                               fontSize: 32, fontWeight: FontWeight.bold)),
                       const SizedBox(width: 8),
-                      const Text('баллов',
-                          style: TextStyle(color: Colors.grey, fontSize: 16)),
+                      Text(AppLocale.instance.t('баллов'),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 16)),
                     ],
                   ),
                 ),
@@ -492,7 +534,9 @@ class _RewardsScreenState extends State<RewardsScreen> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Свобода ещё ${_freedomLeft()} — новые задания не выдаются',
+                            AppLocale.instance.tf(
+                                'Свобода ещё {time} — новые задания не выдаются',
+                                {'time': _freedomLeft()}),
                             style: const TextStyle(color: Color(0xFFC77DFF)),
                           ),
                         ),
@@ -508,10 +552,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
                     'Следующее задание будет редким (×1.5 баллов)', 100, _buyRare),
                 _buildRewardCard(Icons.nights_stay, 'Вечер свободы',
                     '12 часов без новых заданий', 150,
-                    () => _buyFreedom(12, 150, 'Вечер свободы')),
+                    () =>
+                        _buyFreedom(12, 150, AppLocale.instance.t('Вечер свободы'))),
                 _buildRewardCard(Icons.beach_access, 'День свободы',
                     '24 часа без новых заданий', 400,
-                    () => _buyFreedom(24, 400, 'День свободы')),
+                    () => _buyFreedom(24, 400, AppLocale.instance.t('День свободы'))),
                 _buildRewardCard(Icons.ac_unit, 'Заморозка стрика',
                     'Защищает стрик от сброса', 50, _buyFreezeStreak),
                 _buildRewardCard(Icons.skip_next, 'Пропуск ежедневки',
@@ -561,11 +606,11 @@ class _RewardsScreenState extends State<RewardsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
+                  Text(AppLocale.instance.t(title),
                       style: const TextStyle(
                           fontWeight: FontWeight.bold, fontSize: 16)),
                   const SizedBox(height: 4),
-                  Text(desc,
+                  Text(AppLocale.instance.t(desc),
                       style: const TextStyle(color: Colors.grey, fontSize: 12)),
                 ],
               ),

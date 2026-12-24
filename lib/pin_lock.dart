@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_locale.dart';
 
 class PinLockScreen extends StatefulWidget {
   final String pin;
@@ -168,8 +169,10 @@ class _PinLockScreenState extends State<PinLockScreen> {
             const SizedBox(height: 16),
             Text(
               locked
-                  ? 'Заблокировано'
-                  : (_error ? 'Неверный PIN' : 'Введите PIN'),
+                  ? AppLocale.instance.t('Заблокировано')
+                  : (_error
+                      ? AppLocale.instance.t('Неверный PIN')
+                      : AppLocale.instance.t('Введите PIN')),
               style: TextStyle(
                 color: locked
                     ? Colors.orangeAccent
@@ -180,7 +183,8 @@ class _PinLockScreenState extends State<PinLockScreen> {
             const SizedBox(height: 8),
             if (locked)
               Text(
-                'Попробуйте через ${_fmtLock()}',
+                AppLocale.instance
+                    .tf('Попробуйте через {time}', {'time': _fmtLock()}),
                 style: const TextStyle(
                   color: Colors.orangeAccent,
                   fontSize: 14,
@@ -189,7 +193,8 @@ class _PinLockScreenState extends State<PinLockScreen> {
               )
             else if (_failCount > 0)
               Text(
-                'Осталось попыток: ${5 - _failCount}',
+                AppLocale.instance
+                    .tf('Осталось попыток: {n}', {'n': '${5 - _failCount}'}),
                 style: const TextStyle(color: Colors.grey, fontSize: 12),
               )
             else
@@ -310,12 +315,16 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
     final shown = _current;
     return AlertDialog(
       backgroundColor: const Color(0xFF16161A),
-      title: Text(_confirmPhase ? 'Повторите PIN' : 'Придумайте PIN'),
+      title: Text(_confirmPhase
+          ? AppLocale.instance.t('Повторите PIN')
+          : AppLocale.instance.t('Придумайте PIN')),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            _error ? 'PIN не совпадает, начните заново' : '4 цифры',
+            _error
+                ? AppLocale.instance.t('PIN не совпадает, начните заново')
+                : AppLocale.instance.t('4 цифры'),
             style: TextStyle(
               color: _error ? Colors.redAccent : Colors.grey,
               fontSize: 13,
@@ -418,7 +427,8 @@ class _PinSetupDialogState extends State<_PinSetupDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, null),
-          child: const Text('Отмена', style: TextStyle(color: Colors.grey)),
+          child: Text(AppLocale.instance.t('Отмена'),
+              style: const TextStyle(color: Colors.grey)),
         ),
       ],
     );

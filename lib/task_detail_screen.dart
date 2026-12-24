@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'challeng_engine.dart';
+import 'app_locale.dart';
 import 'database.dart';
 import 'duration_format.dart';
 import 'models.dart';
@@ -243,7 +244,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         await scheduleBeltCheckReminder(_task);
         showTopToast(
           context,
-          'Новый отчёт: ${cond.toText()}',
+          AppLocale.instance
+              .tf('Новый отчёт: {text}', {'text': cond.toText()}),
           icon: Icons.camera_alt_outlined,
         );
       }
@@ -265,7 +267,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if (mounted) {
           showTopToast(
             context,
-            'Пропущена проверка пояса: +24 ч носки',
+            AppLocale.instance.t('Пропущена проверка пояса: +24 ч носки'),
             icon: Icons.warning_amber,
           );
         }
@@ -279,7 +281,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         if (mounted) {
           showTopToast(
             context,
-            'Пропущена проверка пояса: −100 ⭐',
+            AppLocale.instance.t('Пропущена проверка пояса: −100 ⭐'),
             icon: Icons.warning_amber,
           );
         }
@@ -436,7 +438,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
     if (mounted) {
       showTopToast(
         context,
-        'Задание остановлено. Штраф: −$penalty ⭐',
+        AppLocale.instance.tf('Задание остановлено. Штраф: −{penalty} ⭐',
+            {'penalty': '$penalty'}),
         icon: Icons.stop_circle_outlined,
       );
       Navigator.pop(context);
@@ -483,8 +486,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       showTopToast(
         context,
         bonus > 0
-            ? 'Задание выполнено! +$finalReward ⭐ (+$bonus за пояс)'
-            : 'Задание выполнено! +$finalReward ⭐',
+            ? AppLocale.instance.tf(
+                'Задание выполнено! +{reward} ⭐ (+{bonus} за пояс)',
+                {'reward': '$finalReward', 'bonus': '$bonus'})
+            : AppLocale.instance.tf(
+                'Задание выполнено! +{reward} ⭐',
+                {'reward': '$finalReward'}),
         icon: Icons.check_circle_outline,
       );
       Navigator.pop(context);
@@ -574,7 +581,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         await checkAchievements();
         showTopToast(
           context,
-          wasChallenge ? 'Отчёт принят! +25 ⭐' : 'Отчёт принят',
+          wasChallenge
+              ? AppLocale.instance.t('Отчёт принят! +25 ⭐')
+              : AppLocale.instance.t('Отчёт принят'),
           icon: Icons.check_circle_outline,
         );
       }
@@ -582,7 +591,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       if (mounted) {
         showTopToast(
           context,
-          'Не удалось сделать фото',
+          AppLocale.instance.t('Не удалось сделать фото'),
           icon: Icons.error_outline,
         );
       }
@@ -632,7 +641,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
       await scheduleBeltCheckReminder(_task);
       showTopToast(
         context,
-        'Новое условие: ${cond.toText()}',
+        AppLocale.instance
+            .tf('Новое условие: {text}', {'text': cond.toText()}),
         icon: Icons.casino,
       );
     }
@@ -655,7 +665,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
         ? (totalDuration - _elapsedSec).clamp(0, totalDuration)
         : 0;
     final completeLabel = _canComplete
-        ? '✓ Выполнено'
+        ? AppLocale.instance.t('✓ Выполнено')
         : '⏳ ${formatDurationRu(Duration(seconds: remaining), compact: true)}';
     final effectiveBpm = _task.effectiveBpm;
     final bool pacerActive =
@@ -685,9 +695,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   color: const Color(0xFF9D4EDD).withValues(alpha: 0.25),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Text(
-                  'Ежедневное занятие',
-                  style: TextStyle(
+                child: Text(
+                  AppLocale.instance.t('Ежедневное занятие'),
+                  style: const TextStyle(
                     color: Color(0xFFC77DFF),
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
@@ -704,7 +714,11 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Комбо: ${_task.comboKey} · слотов: ${_task.slotCost}',
+                  AppLocale.instance.tf(
+                      'Комбо: {key} · слотов: {n}', {
+                    'key': '${_task.comboKey}',
+                    'n': '${_task.slotCost}',
+                  }),
                   style: const TextStyle(
                     color: Color(0xFFE0C3FC),
                     fontSize: 12,
@@ -807,8 +821,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           Expanded(
                             child: Text(
                               overdue
-                                  ? 'Требуется фото-подтверждение'
-                                  : 'Фото-отчёт по поясу',
+                                  ? AppLocale.instance
+                                      .t('Требуется фото-подтверждение')
+                                  : AppLocale.instance.t('Фото-отчёт по поясу'),
                               style: TextStyle(
                                 color: overdue
                                     ? Colors.redAccent
@@ -839,11 +854,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         ),
                       ),
                       if (extreme)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 6),
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            '⚠ Экстремальное место — оцени риски',
-                            style: TextStyle(
+                            AppLocale.instance
+                                .t('⚠ Экстремальное место — оцени риски'),
+                            style: const TextStyle(
                               color: Colors.amberAccent,
                               fontSize: 12,
                             ),
@@ -853,7 +869,10 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         Padding(
                           padding: const EdgeInsets.only(top: 6),
                           child: Text(
-                            'Дедлайн прошёл: ${DateFormat('HH:mm dd.MM').format(DateTime.fromMillisecondsSinceEpoch(deadline))}',
+                            AppLocale.instance.tf('Дедлайн прошёл: {time}', {
+                              'time': DateFormat('HH:mm dd.MM').format(
+                                  DateTime.fromMillisecondsSinceEpoch(deadline)),
+                            }),
                             style: const TextStyle(
                               color: Colors.white60,
                               fontSize: 12,
@@ -864,7 +883,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                       ElevatedButton.icon(
                         onPressed: _picking ? null : _pickCheckPhoto,
                         icon: const Icon(Icons.camera_alt_outlined),
-                        label: const Text('Подтвердить фото'),
+                        label: Text(AppLocale.instance.t('Подтвердить фото')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF9D4EDD),
                           foregroundColor: Colors.white,
@@ -888,7 +907,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                           ),
                         ),
                         child: Text(
-                          'Другое условие (${_task.checkRerollsLeft ?? 0})',
+                          AppLocale.instance.tf('Другое условие ({n})',
+                              {'n': '${_task.checkRerollsLeft ?? 0}'}),
                         ),
                       ),
                     ],
@@ -919,7 +939,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   if (totalDuration > 0) ...[
                     const SizedBox(height: 10),
                     Text(
-                      'Осталось: ${formatDurationRu(Duration(seconds: remaining))}',
+                      AppLocale.instance.tf('Осталось: {time}', {
+                        'time': formatDurationRu(Duration(seconds: remaining)),
+                      }),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.grey),
                     ),
@@ -937,7 +959,14 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     if (_task.isTimed) ...[
                       const SizedBox(height: 10),
                       Text(
-                        'Планово до: ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.fromMillisecondsSinceEpoch(_task.startedAt! + (_task.durationSec! + (_task.pausedTotalSec ?? 0)) * 1000))}',
+                        AppLocale.instance.tf('Планово до: {time}', {
+                          'time': DateFormat('dd.MM.yyyy HH:mm').format(
+                              DateTime.fromMillisecondsSinceEpoch(_task
+                                      .startedAt! +
+                                  (_task.durationSec! +
+                                          (_task.pausedTotalSec ?? 0)) *
+                                      1000)),
+                        }),
                         style:
                             const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
@@ -946,7 +975,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   if (effectiveBpm != null) ...[
                     const SizedBox(height: 14),
                     Text(
-                      'Ритм: $effectiveBpm/мин · Тактов: $_pacerTicks',
+                      AppLocale.instance.tf(
+                          'Ритм: {bpm}/мин · Тактов: {ticks}',
+                          {'bpm': '$effectiveBpm', 'ticks': '$_pacerTicks'}),
                       style: const TextStyle(
                         color: Color(0xFFC77DFF),
                         fontWeight: FontWeight.bold,
@@ -961,11 +992,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildPointsBox(
-                    'Выполнение', '+${_task.reward}', Colors.greenAccent),
-                _buildPointsBox('Провал', '−${_task.penalty}', Colors.redAccent),
-                _buildPointsBox(
-                    'Баланс', '$_totalPoints', const Color(0xFFC77DFF)),
+                _buildPointsBox(AppLocale.instance.t('Выполнение'),
+                    '+${_task.reward}', Colors.greenAccent),
+                _buildPointsBox(AppLocale.instance.t('Провал'),
+                    '−${_task.penalty}', Colors.redAccent),
+                _buildPointsBox(AppLocale.instance.t('Баланс'), '$_totalPoints',
+                    const Color(0xFFC77DFF)),
               ],
             ),
             const SizedBox(height: 20),
@@ -996,7 +1028,8 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                   width: double.infinity,
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.timer),
-                    label: const Text('Тест ритма (60 сек, бесплатно)'),
+                    label: Text(AppLocale.instance
+                        .t('Тест ритма (60 сек, бесплатно)')),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: Color(0xFF9D4EDD)),
                       foregroundColor: const Color(0xFFC77DFF),
@@ -1020,8 +1053,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
               ],
               if (_showSafetyCheckbox)
                 CheckboxListTile(
-                  title: const Text(
-                    'Я останавливаюсь немедленно при боли или дискомфорте',
+                  title: Text(
+                    AppLocale.instance
+                        .t('Я останавливаюсь немедленно при боли или дискомфорте'),
                   ),
                   value: _safetyChecked,
                   activeColor: const Color(0xFF9D4EDD),
@@ -1042,9 +1076,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     ),
                   ),
                   onPressed: _safetyChecked ? _startTask : null,
-                  child: const Text(
-                    '▶ Начать задание',
-                    style: TextStyle(fontSize: 18),
+                  child: Text(
+                    AppLocale.instance.t('▶ Начать задание'),
+                    style: const TextStyle(fontSize: 18),
                   ),
                 ),
               ),
@@ -1059,7 +1093,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 15),
                       ),
                       onPressed: _pauseTask,
-                      child: Text(_isPaused ? '▶ Продолжить' : '⏸ Пауза'),
+                      child: Text(_isPaused
+                          ? AppLocale.instance.t('▶ Продолжить')
+                          : AppLocale.instance.t('⏸ Пауза')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1087,7 +1123,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 15),
                   ),
                   onPressed: _stopTask,
-                  child: const Text('⏹ Стоп (штраф)'),
+                  child: Text(AppLocale.instance.t('⏹ Стоп (штраф)')),
                 ),
               ),
             ] else if (_task.status == 'paused') ...[
@@ -1100,9 +1136,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 15),
                   ),
                   onPressed: _pauseTask,
-                  child: const Text(
-                    '▶ Продолжить',
-                    style: TextStyle(fontSize: 18),
+                  child: Text(
+                    AppLocale.instance.t('▶ Продолжить'),
+                    style: const TextStyle(fontSize: 18),
                   ),
                 ),
               ),
@@ -1130,7 +1166,7 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 15),
                       ),
                       onPressed: _stopTask,
-                      child: const Text('⏹ Стоп'),
+                      child: Text(AppLocale.instance.t('⏹ Стоп')),
                     ),
                   ),
                 ],
@@ -1138,11 +1174,12 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
             ],
             const SizedBox(height: 12),
             if (!_canComplete && totalDuration > 0 && _task.status != 'planned')
-              const Center(
+              Center(
                 child: Text(
-                  'Досрочное завершение отключено: дождись таймера, поставь на паузу или останови со штрафом',
+                  AppLocale.instance.t(
+                      'Досрочное завершение отключено: дождись таймера, поставь на паузу или останови со штрафом'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                  style: const TextStyle(color: Colors.grey, fontSize: 12),
                 ),
               ),
             if (effectiveBpm != null) ...[
@@ -1151,7 +1188,9 @@ class _TaskDetailScreenState extends State<TaskDetailScreen> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.flash_on),
-                  label: Text('Открыть ритмовод ($effectiveBpm/мин)'),
+                  label: Text(AppLocale.instance.tf(
+                      'Открыть ритмовод ({bpm}/мин)',
+                      {'bpm': '$effectiveBpm'})),
                   style: OutlinedButton.styleFrom(
                     side: const BorderSide(color: Color(0xFF9D4EDD)),
                     foregroundColor: const Color(0xFFC77DFF),
@@ -1353,7 +1392,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
     if (_words.length >= 3) return;
     final list = _activeWordList();
     if (list.isEmpty) return;
-    final text = list[_rng.nextInt(list.length)];
+    final text = AppLocale.instance.t(list[_rng.nextInt(list.length)]);
     final angle = _rng.nextDouble() * math.pi * 2;
     final controller = AnimationController(
       vsync: this,
@@ -1470,7 +1509,7 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
                 top: 60,
                 left: 30,
                 child: Text(
-                  '${remaining}с',
+                  AppLocale.instance.tf('{n}с', {'n': '$remaining'}),
                   style: const TextStyle(
                     fontSize: 24,
                     color: Colors.white,
@@ -1482,24 +1521,25 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
                 top: 60,
                 right: 30,
                 child: Text(
-                  '${widget.bpm}/мин',
+                  AppLocale.instance.tf('{n}/мин', {'n': '${widget.bpm}'}),
                   style: const TextStyle(fontSize: 18, color: Colors.white70),
                 ),
               ),
               if (widget.isTest)
-                const Positioned(
+                Positioned(
                   top: 100,
                   left: 30,
                   child: Text(
-                    'ТЕСТ · ничего не засчитывается',
-                    style: TextStyle(fontSize: 13, color: Color(0xFFC77DFF)),
+                    AppLocale.instance.t('ТЕСТ · ничего не засчитывается'),
+                    style: const TextStyle(
+                        fontSize: 13, color: Color(0xFFC77DFF)),
                   ),
                 ),
               Positioned(
                 bottom: 100,
                 left: 30,
                 child: Text(
-                  'Тактов: $_tickCount',
+                  AppLocale.instance.tf('Тактов: {n}', {'n': '$_tickCount'}),
                   style: const TextStyle(fontSize: 16, color: Colors.white70),
                 ),
               ),
@@ -1509,9 +1549,9 @@ class _PacerScreenState extends State<PacerScreen> with TickerProviderStateMixin
                 child: widget.isTest
                     ? TextButton(
                         onPressed: () => Navigator.pop(context),
-                        child: const Text(
-                          'Пропустить',
-                          style: TextStyle(
+                        child: Text(
+                          AppLocale.instance.t('Пропустить'),
+                          style: const TextStyle(
                             color: Color(0xFFC77DFF),
                             fontSize: 16,
                           ),

@@ -26,6 +26,9 @@ import 'rewards_screen.dart';
 import 'pin_lock.dart';
 import 'services.dart';
 import 'custom_icons.dart';
+import 'wardrobe_catalog.dart';
+import 'icons/nav_icons.dart';
+import 'icons/pulse_icons.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -183,28 +186,23 @@ class _MainScreenState extends State<MainScreen> {
               setState(() => _currentIndex = index),
           destinations: [
             NavigationDestination(
-              icon: const Icon(Icons.today_outlined),
-              selectedIcon: const Icon(Icons.today),
+              icon: NavIcon(NavIcons.today, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.today, size: 26),
               label: t('Сегодня'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.book_outlined),
-              selectedIcon: const Icon(Icons.book),
+              icon: NavIcon(NavIcons.diary, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.diary, size: 26),
               label: t('Дневник'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.checkroom_outlined),
-              selectedIcon: const Icon(Icons.checkroom),
+              icon: NavIcon(NavIcons.wardrobe, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.wardrobe, size: 26),
               label: t('Гардероб'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.redeem_outlined),
-              selectedIcon: const Icon(Icons.redeem),
+              icon: NavIcon(NavIcons.rewards, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.rewards, size: 26),
               label: t('Награды'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              selectedIcon: const Icon(Icons.settings),
+              icon: NavIcon(NavIcons.settings, size: 26, color: Colors.grey, glow: false), selectedIcon: const NavIcon(NavIcons.settings, size: 26),
               label: t('Настройки'),
             ),
           ],
@@ -629,7 +627,8 @@ class _TodayScreenState extends State<TodayScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Ошибка загрузки:\n$e';
+          _error =
+              AppLocale.instance.tf('Ошибка загрузки: {error}', {'error': '$e'});
           _isLoading = false;
         });
       }
@@ -1476,7 +1475,12 @@ class _TodayScreenState extends State<TodayScreen> {
                       ),
                     ),
                   )
-                : getIconForSubtype(_taskIconKey(task, linkedItem), size: 44),
+                : linkedItem.id != null
+                    ? PulseIcon(
+                        WardrobeCatalog.iconForItem(linkedItem),
+                        size: 44,
+                      )
+                    : getIconForSubtype(_taskIconKey(task, linkedItem), size: 44),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1573,7 +1577,8 @@ class _TodayScreenState extends State<TodayScreen> {
                         ),
                         const SizedBox(width: 3),
                         Text(
-                          '${task.effectiveBpm}/мин',
+                          AppLocale.instance
+                              .tf('{n}/мин', {'n': '${task.effectiveBpm}'}),
                           style: const TextStyle(
                             color: Color(0xFF9D4EDD),
                             fontSize: 11,

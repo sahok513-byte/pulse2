@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'app_locale.dart';
 import 'models.dart';
 
 class DatabaseHelper {
@@ -231,11 +232,13 @@ class DatabaseHelper {
       String sub;
       if (isBelt) {
         final days = (totalSec / 86400).ceil();
-        sub = 'Носить $days д';
+        sub = AppLocale.instance.tf('Носить {n} д', {'n': '$days'});
       } else {
         final days = (totalSec / 86400).ceil();
         final hours = (totalSec / 3600).round();
-        sub = days >= 2 ? 'Носить $days д' : 'Носить $hours ч';
+        sub = days >= 2
+            ? AppLocale.instance.tf('Носить {n} д', {'n': '$days'})
+            : AppLocale.instance.tf('Носить {n} ч', {'n': '$hours'});
       }
       await db.update('tasks', {'subtitle': sub}, where: 'id = ?', whereArgs: [id]);
     }
@@ -364,6 +367,12 @@ class DatabaseHelper {
     final db = await database;
     await db.insert('diary_notes', note.toMap(),
         conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<DiaryNote>> getDiaryNotes() async {
+    final db = await database;
+    final maps = await db.query('diary_notes');
+    return maps.map((m) => DiaryNote.fromMap(m)).toList();
   }
 
   Future<int> getPointsForDate(String dateStr, {bool excludeDaily = false}) async {

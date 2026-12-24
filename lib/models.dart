@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'app_locale.dart';
 
 class TaskItem {
   final int? id;
@@ -119,7 +120,7 @@ class TaskItem {
     if (d == null) {
       return (checkCondition != null && checkCondition!.isNotEmpty)
           ? checkCondition!
-          : 'Подтверди, что пояс на тебе';
+          : AppLocale.instance.t('Подтверди, что пояс на тебе');
     }
     final parts = <String>[];
     final placeTitle = d['place_title'];
@@ -138,13 +139,17 @@ class TaskItem {
     if (insTitle != null && insTitle.toString().isNotEmpty) {
       final on = d['inscription_on_title'];
       final suffix = (on != null && on.toString().isNotEmpty) ? ' $on' : '';
-      parts.add('Надпись «$insTitle»$suffix');
+      parts.add(AppLocale.instance
+              .tf('Надпись «{title}»', {'title': insTitle}) +
+          suffix);
     }
     final actionTitle = d['action_title'];
     if (actionTitle != null && actionTitle.toString().isNotEmpty) {
       parts.add(actionTitle.toString());
     }
-    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
+    return parts.isEmpty
+        ? AppLocale.instance.t('Подтверди, что пояс на тебе')
+        : parts.join(' · ');
   }
 
   bool get beltCheckDue {

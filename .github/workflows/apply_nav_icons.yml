@@ -18,14 +18,42 @@ jobs:
             exit 0
           fi
           cat temp_patch/nav_a.dart temp_patch/nav_b.dart > lib/icons/nav_icons.dart
-          if git apply --recount --whitespace=nowarn temp_patch/nav_main.patch; then
-            echo applied
-          elif patch -p1 --forward --fuzz=3 < temp_patch/nav_main.patch; then
-            echo applied_with_fuzz
-          else
-            echo "patch failed"
-            exit 1
-          fi
+          python3 - <<'PY'
+          import re
+
+          path = 'lib/main.dart'
+          with open(path, 'r', encoding='utf-8') as f:
+              src = f.read()
+
+          if "import 'icons/nav_icons.dart';" not in src:
+              src = src.replace(
+                  "import 'custom_icons.dart';\n",
+                  "import 'custom_icons.dart';\nimport 'icons/nav_icons.dart';\n",
+                  1,
+              )
+
+          names = [
+              ('today', 'today'),
+              ('book', 'diary'),
+              ('checkroom', 'wardrobe'),
+              ('redeem', 'rewards'),
+              ('settings', 'settings'),
+          ]
+          for icon_name, nav_name in names:
+              pattern = re.compile(
+                  r"icon:\s*const Icon\(Icons\." + icon_name + r"_outlined\),\s*"
+                  r"selectedIcon:\s*const Icon\(Icons\." + icon_name + r"\),"
+              )
+              repl = (
+                  "icon: NavIcon(NavIcons." + nav_name + ", size: 26, color: Colors.grey, glow: false), "
+                  "selectedIcon: const NavIcon(NavIcons." + nav_name + ", size: 26),"
+              )
+              src, count = pattern.subn(repl, src, count=1)
+              print(icon_name, count)
+
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(src)
+          PY
           rm -rf temp_patch
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

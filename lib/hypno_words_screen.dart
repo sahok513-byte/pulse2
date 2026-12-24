@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_locale.dart';
 
 class HypnoWordsScreen extends StatefulWidget {
   const HypnoWordsScreen({super.key});
@@ -100,7 +101,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
 
     final custom = _parseWords(raw);
     setState(() {
-      _enabled = prefs.getBool('hypno_enabled') ?? false;
+      _enabled = prefs.getBool('hypno_enabled') ?? true;
       _category = prefs.getString('hypno_category') ?? 'general';
       _hasCustom = hasKey;
       _words = hasKey
@@ -148,14 +149,15 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Добавить слова',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            Text(
+              AppLocale.instance.t('Добавить слова'),
+              style: const TextStyle(
+                  fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 6),
-            const Text(
-              'Каждое слово — с новой строки',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            Text(
+              AppLocale.instance.t('Каждое слово — с новой строки'),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             const SizedBox(height: 14),
             TextField(
@@ -163,7 +165,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
               maxLines: 5,
               minLines: 3,
               decoration: InputDecoration(
-                hintText: 'дыши в такт\nещё немного',
+                hintText: AppLocale.instance.t('дыши в такт\nещё немного'),
                 filled: true,
                 fillColor: const Color(0xFF0F0F13),
                 border: OutlineInputBorder(
@@ -186,7 +188,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text('Отмена'),
+                    child: Text(AppLocale.instance.t('Отмена')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -204,7 +206,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: const Text('Добавить'),
+                    child: Text(AppLocale.instance.t('Добавить')),
                   ),
                 ),
               ],
@@ -239,7 +241,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
       backgroundColor: const Color(0xFF0F0F13),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
-        title: const Text('Гипно-слова'),
+        title: Text(AppLocale.instance.t('Гипно-слова')),
         actions: [
           IconButton(
             icon: const Icon(Icons.add),
@@ -258,10 +260,10 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
         children: [
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Включить гипно-слова'),
-            subtitle: const Text(
-              'Показывать фразы во время ритма',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            title: Text(AppLocale.instance.t('Включить гипно-слова')),
+            subtitle: Text(
+              AppLocale.instance.t('Показывать фразы во время ритма'),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             ),
             value: _enabled,
             activeColor: const Color(0xFF9D4EDD),
@@ -271,9 +273,9 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
             },
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Категория по умолчанию',
-            style: TextStyle(
+          Text(
+            AppLocale.instance.t('Категория по умолчанию'),
+            style: const TextStyle(
               fontSize: 16,
               color: Color(0xFFC77DFF),
               fontWeight: FontWeight.w600,
@@ -303,7 +305,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
                     ),
                   ),
                   child: Text(
-                    e.value,
+                    AppLocale.instance.t(e.value),
                     style: TextStyle(
                       color: selected ? Colors.white : Colors.grey,
                       fontWeight:
@@ -315,24 +317,25 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
             }).toList(),
           ),
           const SizedBox(height: 24),
-          const Text(
-            'Твои слова',
-            style: TextStyle(
+          Text(
+            AppLocale.instance.t('Твои слова'),
+            style: const TextStyle(
               fontSize: 16,
               color: Color(0xFFC77DFF),
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Нажми на слово или крестик, чтобы удалить. Плюс — добавить.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          Text(
+            AppLocale.instance
+                .t('Нажми на слово или крестик, чтобы удалить. Плюс — добавить.'),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 12),
           if (_words.isEmpty)
-            const Text(
-              'Список пуст. Добавь слова через «+».',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
+            Text(
+              AppLocale.instance.t('Список пуст. Добавь слова через «+».'),
+              style: const TextStyle(fontSize: 12, color: Colors.grey),
             )
           else
             Wrap(
@@ -354,7 +357,7 @@ class _HypnoWordsScreenState extends State<HypnoWordsScreen> {
                       const Icon(Icons.check, size: 15, color: Colors.white),
                       const SizedBox(width: 6),
                       Text(
-                        w,
+                        AppLocale.instance.t(w),
                         style: const TextStyle(
                           fontSize: 13,
                           color: Colors.white,

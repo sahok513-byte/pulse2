@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 Widget getIconForSubtype(String subtype, {double size = 60}) {
   switch (subtype) {
-  // Игрушки
+
     case 'plug':
       return _styled(Icons.adjust, size);
     case 'tail_plug':
@@ -41,7 +41,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.maximize, size);
     case 'pump':
       return _styled(Icons.air, size);
-  // BDSM-аксессуары
+
     case 'nipple_clamps':
       return _styled(Icons.compress, size);
     case 'breast_forms':
@@ -52,7 +52,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.visibility_off, size);
     case 'cuffs':
       return _styled(Icons.link, size);
-  // Костюмы
+
     case 'costume_maid':
       return _styled(Icons.cleaning_services, size);
     case 'costume_catgirl':
@@ -65,7 +65,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.cruelty_free, size);
     case 'costume_secretary':
       return _styled(Icons.work_outline, size);
-  // Практики и уборка
+
     case 'water':
       return _styled(Icons.water_drop, size);
     case 'posture':
@@ -76,7 +76,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.spa, size);
     case 'clean_home':
       return _styled(Icons.cleaning_services, size);
-  // Одежда: низ
+
     case 'skirt':
       return _painted(const _SkirtPainter(), size);
     case 'tutu':
@@ -126,7 +126,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _painted(const _LingeriePainter(), size);
     case 'garter_belt':
       return _styled(Icons.swap_horiz, size);
-  // Одежда: верх
+
     case 'blouse':
     case 'sweater':
     case 'turtleneck':
@@ -136,7 +136,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
     case 'top':
     case 'bodysuit':
       return _painted(const _TopPainter(sleeves: false), size);
-  // Верхняя одежда
+
     case 'jacket':
     case 'coat':
     case 'cardigan':
@@ -144,7 +144,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
     case 'puffer':
     case 'fur_coat':
       return _painted(const _OuterPainter(), size);
-  // Обувь
+
     case 'heels':
       return _painted(const _ShoePainter(heel: true), size);
     case 'sandals':
@@ -158,7 +158,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
     case 'home_shoes':
     case 'slippers':
       return _painted(const _SlipperPainter(), size);
-  // Дом и сон
+
     case 'nightgown':
       return _painted(const _DressPainter(), size);
     case 'pajamas':
@@ -167,7 +167,7 @@ Widget getIconForSubtype(String subtype, {double size = 60}) {
       return _styled(Icons.dry_cleaning, size);
     case 'swimsuit':
       return _styled(Icons.pool, size);
-  // Аксессуары
+
     case 'glasses':
       return _styled(Icons.remove_red_eye, size);
     case 'bag':
@@ -233,8 +233,6 @@ class _IconShell extends StatelessWidget {
     );
   }
 }
-
-// ---------- СИЛУЭТЫ ОДЕЖДЫ И ОБУВИ ----------
 
 class _SkirtPainter extends CustomPainter {
   const _SkirtPainter();
