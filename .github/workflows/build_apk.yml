@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -59,7 +61,31 @@ jobs:
 
       - run: flutter build apk --release --split-per-abi
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload arm64 APK
+        uses: actions/upload-artifact@v4
         with:
-          name: pulse-apk
-          path: build/app/outputs/flutter-apk/*.apk
+          name: pulse-arm64-v8a
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-armeabi-v7a
+          path: build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+
+      - name: Upload x86_64 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-x86_64
+          path: build/app/outputs/flutter-apk/app-x86_64-release.apk
+
+      - name: Publish APKs to latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Pulse latest build
+          make_latest: true
+          files: |
+            build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+            build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk
+            build/app/outputs/flutter-apk/app-x86_64-release.apk
