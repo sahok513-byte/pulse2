@@ -106,14 +106,24 @@ jobs:
         run: |
           if [ -d temp_patch ]; then
             cat temp_patch/1_l10n.patch temp_patch/2_task_presets.patch temp_patch/3a.patch temp_patch/3b.patch temp_patch/3c.patch temp_patch/3d.patch temp_patch/4_test.patch > /tmp/presets.patch
-            git apply --whitespace=nowarn /tmp/presets.patch
+            if git apply --recount --whitespace=nowarn /tmp/presets.patch 2> /tmp/apply.err; then
+              echo applied
+            else
+              cat /tmp/apply.err
+              cp /tmp/apply.err apply_error.txt
+              git config user.name pulse-bot
+              git config user.email pulse-bot@users.noreply.github.com
+              git add -f apply_error.txt
+              git commit -m "Log patch apply error"
+              git push
+              exit 1
+            fi
             git rm -r -q temp_patch
-            echo applied
           else
             echo already applied
           fi
       - name: Set up Flutter
-        uses: subosito/flutter-action@v2
+        uses: flutter-action@v2
         with:
           channel: stable
       - name: Analyze
