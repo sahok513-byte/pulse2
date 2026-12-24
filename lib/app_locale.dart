@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n/strings_extra.dart';
 
 class AppLocale extends ChangeNotifier {
   static final AppLocale instance = AppLocale._();
@@ -64,7 +65,7 @@ class AppLocale extends ChangeNotifier {
     return s;
   }
 
-  static const Map<String, Map<String, String>> _strings = {
+  static final Map<String, Map<String, String>> _strings = {
     'en': {
       'Сегодня': 'Today',
       'Дневник': 'Diary',
@@ -142,6 +143,7 @@ class AppLocale extends ChangeNotifier {
       'Комбо собрано: {title}': 'Combo assembled: {title}',
       'Итоги ночи: провалено {failed}, зачтено автоматически {autoDone}':
           'Night summary: failed {failed}, auto-completed {autoDone}',
+      ...extraEn,
     },
     'uk': {
       'Сегодня': 'Сьогодні',
@@ -189,6 +191,7 @@ class AppLocale extends ChangeNotifier {
       'Конец смены': 'Кінець зміни',
       'Применить': 'Застосувати',
       'Наручники': 'Наручники',
+      ...extraUk,
     },
     'de': {
       'Сегодня': 'Heute',
@@ -236,6 +239,7 @@ class AppLocale extends ChangeNotifier {
       'Конец смены': 'Schichtende',
       'Применить': 'Anwenden',
       'Наручники': 'Handschellen',
+      ...extraDe,
     },
   };
 
