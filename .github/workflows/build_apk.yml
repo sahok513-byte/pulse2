@@ -1,8 +1,6 @@
 name: Build APK
 
 on:
-  push:
-    branches: [master2, master]
   workflow_dispatch:
 
 jobs:
