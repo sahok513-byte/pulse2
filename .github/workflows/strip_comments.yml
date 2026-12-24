@@ -105,7 +105,7 @@ jobs:
       - name: Apply presets patch
         run: |
           if [ -d temp_patch ]; then
-            cat temp_patch/1_l10n.patch temp_patch/2_task_presets.patch temp_patch/3a.patch temp_patch/3b.patch temp_patch/3c.patch temp_patch/3d.patch temp_patch/4_test.patch > /tmp/presets.patch
+            cat temp_patch/1_l10n.patch temp_patch/2a.patch temp_patch/3a.patch temp_patch/3b.patch temp_patch/3c.patch temp_patch/3d.patch temp_patch/4_test.patch > /tmp/presets.patch
             if git apply --recount --whitespace=nowarn /tmp/presets.patch 2> /tmp/apply.err; then
               echo applied
             else
@@ -118,6 +118,7 @@ jobs:
               git push
               exit 1
             fi
+            cat temp_patch/2b.dart >> lib/task_presets.dart
             git rm -r -q temp_patch
           else
             echo already applied
@@ -142,7 +143,7 @@ jobs:
         run: |
           git config user.name pulse-bot
           git config user.email pulse-bot@users.noreply.github.com
-          git rm -q -f --ignore-unmatch analyze_errors.txt strip_debug.diff
+          git rm -q -f --ignore-unmatch analyze_errors.txt strip_debug.diff apply_error.txt
           git add -A -- . ':!.github'
           if git diff --cached --quiet; then
             echo "no changes"
