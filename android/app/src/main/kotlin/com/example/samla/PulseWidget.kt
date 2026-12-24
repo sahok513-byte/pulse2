@@ -9,10 +9,13 @@ import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.widget.RemoteViews
+import org.json.JSONObject
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private data class WidgetStats(
     val points: Int,
@@ -33,6 +36,82 @@ private fun labelsFor(lang: String): WidgetLabels = when (lang) {
     "de" -> WidgetLabels("Täglich", "Punkte", "Streak", "Aktiv")
     "uk" -> WidgetLabels("Щоденні", "Бали", "Стрік", "Активно")
     else -> WidgetLabels("Ежедневки", "Баллы", "Стрик", "Активно")
+}
+
+private fun weatherIcon(code: Int): String = when (code) {
+    0 -> "☀"
+    1, 2 -> "⛅"
+    3 -> "☁"
+    45, 48 -> "🌫"
+    51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82 -> "🌧"
+    71, 73, 75, 77, 85, 86 -> "❄"
+    95, 96, 99 -> "⛈"
+    else -> ""
+}
+
+private const val WX_PREFS = "pulse_weather"
+private const val WX_TTL_MS = 30 * 60 * 1000L
+
+private object WeatherFetcher {
+    @Volatile
+    private var busy = false
+
+    fun maybeRefresh(context: Context) {
+        val prefs = context.getSharedPreferences(WX_PREFS, Context.MODE_PRIVATE)
+        val ts = prefs.getLong("ts", 0L)
+        if (System.currentTimeMillis() - ts < WX_TTL_MS) return
+        if (busy) return
+        busy = true
+        val appContext = context.applicationContext
+        Thread {
+            try {
+                val geo = URL("https://ipwho.is/").readText()
+                val geoJson = JSONObject(geo)
+                val lat = geoJson.optDouble("latitude", Double.NaN)
+                val lon = geoJson.optDouble("longitude", Double.NaN)
+                val city = geoJson.optString("city", "")
+                if (!lat.isNaN() && !lon.isNaN() && city.isNotEmpty()) {
+                    val url = "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lon" +
+                        "&current=temperature_2m,weather_code&timezone=auto"
+                    val om = JSONObject(URL(url).readText())
+                    val cur = om.optJSONObject("current")
+                    if (cur != null) {
+                        val temp = cur.optDouble("temperature_2m", Double.NaN)
+                        val code = cur.optInt("weather_code", -1)
+                        if (!temp.isNaN()) {
+                            prefs.edit()
+                                .putString("city", city)
+                                .putString("temp", "${temp.roundToInt()}°")
+                                .putInt("code", code)
+                                .putLong("ts", System.currentTimeMillis())
+                                .apply()
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            } finally {
+                busy = false
+                appContext.sendBroadcast(
+                    Intent(appContext, PulseWidget::class.java).setAction(PulseWidgetBase.ACTION_TICK),
+                )
+                appContext.sendBroadcast(
+                    Intent(appContext, PulseWidgetWide::class.java).setAction(PulseWidgetBase.ACTION_TICK),
+                )
+                appContext.sendBroadcast(
+                    Intent(appContext, PulseWidgetSmall::class.java).setAction(PulseWidgetBase.ACTION_TICK),
+                )
+            }
+        }.start()
+    }
+
+    fun weatherLine(context: Context): String {
+        val prefs = context.getSharedPreferences(WX_PREFS, Context.MODE_PRIVATE)
+        val city = prefs.getString("city", "") ?: ""
+        val temp = prefs.getString("temp", "") ?: ""
+        val code = prefs.getInt("code", -1)
+        if (city.isEmpty() || temp.isEmpty()) return ""
+        return "$city ${weatherIcon(code)} $temp".trim()
+    }
 }
 
 private fun readStats(context: Context): WidgetStats {
@@ -92,6 +171,7 @@ abstract class PulseWidgetBase(private val layoutRes: Int) : AppWidgetProvider()
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        WeatherFetcher.maybeRefresh(context)
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
@@ -172,6 +252,7 @@ abstract class PulseWidgetBase(private val layoutRes: Int) : AppWidgetProvider()
         views.setTextViewText(R.id.widget_date, dateFmt.format(now))
         views.setTextViewText(R.id.widget_next_shift, nextShift)
         views.setTextViewText(R.id.widget_sleep_time, sleepTime)
+        views.setTextViewText(R.id.widget_weather, WeatherFetcher.weatherLine(context))
         views.setTextViewText(
             R.id.widget_daily,
             "${labels.daily}: ${stats.dailyDone}/${stats.dailyTotal}",
