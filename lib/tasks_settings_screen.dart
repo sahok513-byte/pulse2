@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'app_locale.dart';
+import 'settings_icons.dart';
 import 'settings_widgets.dart';
 
 class TasksSettingsScreen extends StatefulWidget {
@@ -164,8 +165,9 @@ class _TasksSettingsScreenState extends State<TasksSettingsScreen> {
   }
 
   Widget _presetCard(
-      String key, String title, String subtitle, int slots, String t) {
+      String key, String title, String subtitle, int slots) {
     final selected = _taskPreset == key;
+    final t = AppLocale.instance.t;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => _selectPreset(key, slots),
@@ -251,10 +253,10 @@ class _TasksSettingsScreenState extends State<TasksSettingsScreen> {
             crossAxisSpacing: 12,
             childAspectRatio: 1.25,
             children: [
-              _presetCard('novice', t('Новичок'), t('Одежда, обувь, дом'), 3, t),
-              _presetCard('standard', t('Стандарт'), t('+ Бельё, костюмы, пробка'), 5, t),
-              _presetCard('brave', t('Смелый'), t('+ 18+, прогулки, уборка'), 7, t),
-              _presetCard('max', t('Максимум'), t('Всё, включая актив'), 10, t),
+              _presetCard('novice', t('Новичок'), t('Одежда, обувь, дом'), 3),
+              _presetCard('standard', t('Стандарт'), t('+ Бельё, костюмы, пробка'), 5),
+              _presetCard('brave', t('Смелый'), t('+ 18+, прогулки, уборка'), 7),
+              _presetCard('max', t('Максимум'), t('Всё, включая актив'), 10),
             ],
           ),
           const SizedBox(height: 8),
