@@ -261,6 +261,17 @@ abstract class PulseWidgetBase(private val layoutRes: Int) : AppWidgetProvider()
         views.setTextViewText(R.id.widget_streak, "${labels.streak}: $streak")
         views.setTextViewText(R.id.widget_active, "${labels.active}: ${stats.active}")
 
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        if (launchIntent != null) {
+            val pending = PendingIntent.getActivity(
+                context,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(R.id.widget_root, pending)
+        }
+
         appWidgetManager.updateAppWidget(appWidgetId, views)
     }
 
