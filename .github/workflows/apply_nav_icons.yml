@@ -1,0 +1,56 @@
+name: Apply nav icons
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble files
+        run: |
+          if [ ! -d temp_patch ]; then
+            echo "already applied"
+            exit 0
+          fi
+          cat temp_patch/nav_a.dart temp_patch/nav_b.dart > lib/icons/nav_icons.dart
+          if git apply --recount --whitespace=nowarn temp_patch/nav_main.patch; then
+            echo applied
+          elif patch -p1 --forward --fuzz=3 < temp_patch/nav_main.patch; then
+            echo applied_with_fuzz
+          else
+            echo "patch failed"
+            exit 1
+          fi
+          rm -rf temp_patch
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Analyze
+        run: |
+          set +e
+          flutter pub get > /dev/null 2>&1
+          flutter analyze > /tmp/analyze.log 2>&1
+          if grep -q "error •" /tmp/analyze.log; then
+            grep "error •" /tmp/analyze.log | head -30
+            exit 1
+          fi
+          tail -3 /tmp/analyze.log
+      - name: Test
+        run: flutter test
+      - name: Commit and push
+        run: |
+          git config user.name pulse-bot
+          git config user.email pulse-bot@users.noreply.github.com
+          git add -A -- . ':!.github'
+          if git diff --cached --quiet; then
+            echo "no changes"
+            exit 0
+          fi
+          git commit -m "Use custom nav bar icons"
+          git push
