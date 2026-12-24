@@ -1,0 +1,187 @@
+name: Strip comments
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  strip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strip comments
+        run: |
+          python3 - <<'PY'
+          import os, re
+
+          SKIP_DIRS = {'.git', 'build', '.dart_tool', '.gradle', 'node_modules', '.idea', '.github'}
+
+          def strip_code(src, dart):
+              out = []
+              i = 0
+              n = len(src)
+              stack = [('code', 0)]
+              while i < n:
+                  entry = stack[-1]
+                  if entry[0] == 'code':
+                      d = entry[1]
+                      if src.startswith('//', i):
+                          j = src.find('\n', i)
+                          i = n if j < 0 else j
+                          continue
+                      if src.startswith('/*', i):
+                          depth = 1
+                          i += 2
+                          while i < n and depth:
+                              if src.startswith('/*', i):
+                                  depth += 1
+                                  i += 2
+                              elif src.startswith('*/', i):
+                                  depth -= 1
+                                  i += 2
+                              else:
+                                  i += 1
+                          continue
+                      ch = src[i]
+                      if ch in ('"', "'"):
+                          triple = src.startswith(ch * 3, i)
+                          stack.append(('str', ch * 3 if triple else ch, False))
+                          i += 3 if triple else 1
+                          continue
+                      if ch == 'r' and i + 1 < n and src[i + 1] in ('"', "'"):
+                          q = src[i + 1]
+                          triple = src.startswith(q * 3, i + 1)
+                          out.append(ch)
+                          stack.append(('str', q * 3 if triple else q, True))
+                          i += 1 + (3 if triple else 1)
+                          continue
+                      if d > 0 and ch == '{':
+                          stack[-1] = ('code', d + 1)
+                          out.append(ch)
+                          i += 1
+                          continue
+                      if d > 0 and ch == '}':
+                          if d == 1:
+                              stack.pop()
+                          else:
+                              stack[-1] = ('code', d - 1)
+                          out.append(ch)
+                          i += 1
+                          continue
+                      out.append(ch)
+                      i += 1
+                  else:
+                      _, delim, raw = entry
+                      if not raw and src.startswith('\\', i) and i + 1 < n:
+                          out.append(src[i:i + 2])
+                          i += 2
+                          continue
+                      if src.startswith(delim, i):
+                          out.append(delim)
+                          i += len(delim)
+                          stack.pop()
+                          continue
+                      if len(delim) == 1 and not raw and src.startswith('${', i):
+                          out.append('${')
+                          i += 2
+                          stack.append(('code', 1))
+                          continue
+                      out.append(src[i])
+                      i += 1
+              return ''.join(out)
+
+          def strip_xml(src):
+              return re.sub(r'<!--.*?-->', '', src, flags=re.S)
+
+          def strip_yaml(src):
+              res = []
+              for line in src.split('\n'):
+                  if line.strip().startswith('#'):
+                      continue
+                  q = None
+                  cut = None
+                  for idx, ch in enumerate(line):
+                      if q:
+                          if ch == q:
+                              q = None
+                      elif ch in ('"', "'"):
+                          q = ch
+                      elif ch == '#' and (idx == 0 or line[idx - 1] in ' \t'):
+                          cut = idx
+                          break
+                  res.append(line[:cut].rstrip() if cut is not None else line.rstrip())
+              return '\n'.join(res)
+
+          def tidy(src):
+              out = []
+              blanks = 0
+              for line in src.split('\n'):
+                  line = line.rstrip()
+                  if line == '':
+                      blanks += 1
+                      if blanks > 2:
+                          continue
+                  else:
+                      blanks = 0
+                  out.append(line)
+              while out and out[-1] == '':
+                  out.pop()
+              if not out:
+                  return '\n'
+              return '\n'.join(out) + '\n'
+
+          changed = []
+          for dirpath, dirnames, filenames in os.walk('.'):
+              dirnames[:] = [x for x in dirnames if x not in SKIP_DIRS]
+              for name in filenames:
+                  path = os.path.join(dirpath, name)
+                  ext = os.path.splitext(name)[1]
+                  norm = path.replace(os.sep, '/')
+                  if ext in ('.dart', '.kt', '.kts'):
+                      with open(path, 'r', encoding='utf-8') as f:
+                          src = f.read()
+                      new = tidy(strip_code(src, ext == '.dart'))
+                  elif ext == '.xml' and '/res/' in norm:
+                      with open(path, 'r', encoding='utf-8') as f:
+                          src = f.read()
+                      new = tidy(strip_xml(src))
+                  elif name in ('pubspec.yaml', 'analysis_options.yaml'):
+                      with open(path, 'r', encoding='utf-8') as f:
+                          src = f.read()
+                      new = tidy(strip_yaml(src))
+                  else:
+                      continue
+                  if new != src:
+                      with open(path, 'w', encoding='utf-8') as f:
+                          f.write(new)
+                      changed.append(path)
+                      print('cleaned', path)
+          print('changed files:', len(changed))
+          PY
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Analyze
+        run: |
+          set +e
+          flutter pub get > /dev/null 2>&1
+          flutter analyze > /tmp/analyze.log 2>&1
+          if grep -q "error •" /tmp/analyze.log; then
+            grep "error •" /tmp/analyze.log | head -20
+            exit 1
+          fi
+          tail -3 /tmp/analyze.log
+      - name: Commit and push
+        run: |
+          git config user.name pulse-bot
+          git config user.email pulse-bot@users.noreply.github.com
+          if git diff --quiet; then
+            echo "no changes"
+            exit 0
+          fi
+          git add -A -- . ':!.github'
+          git commit -m "Remove all code comments"
+          git push
