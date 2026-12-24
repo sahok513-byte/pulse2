@@ -1,6 +1,7 @@
 import 'top_toast.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'app_locale.dart';
 import 'database.dart';
 import 'models.dart';
 
@@ -63,7 +64,7 @@ class _DiaryScreenState extends State<DiaryScreen> {
     if (mounted) {
       showTopToast(
         context,
-        'Заметка сохранена!',
+        AppLocale.instance.t('Заметка сохранена!'),
         icon: Icons.book_outlined,
       );
       FocusScope.of(context).unfocus();
@@ -92,7 +93,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
   @override
   Widget build(BuildContext context) {
     final isToday = _isEditable;
-    final dateFormat = DateFormat('d MMMM yyyy', 'ru');
+    final dateFormat =
+        DateFormat('d MMMM yyyy', AppLocale.instance.lang);
     final now = DateTime.now();
     final canGoForward = !(_selectedDate.year == now.year &&
         _selectedDate.month == now.month &&
@@ -103,14 +105,16 @@ class _DiaryScreenState extends State<DiaryScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Дневник', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(AppLocale.instance.t('Дневник'),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         centerTitle: true,
         actions: [
           if (!isToday)
             TextButton.icon(
               onPressed: _goToToday,
               icon: const Icon(Icons.today, color: Color(0xFFC77DFF), size: 18),
-              label: const Text('Сегодня', style: TextStyle(color: Color(0xFFC77DFF))),
+              label: Text(AppLocale.instance.t('Сегодня'),
+                  style: const TextStyle(color: Color(0xFFC77DFF))),
             ),
         ],
       ),
@@ -129,7 +133,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   onPressed: () => _changeDay(-1),
                 ),
                 Text(
-                  isToday ? 'Сегодня' : dateFormat.format(_selectedDate),
+                  isToday
+                      ? AppLocale.instance.t('Сегодня')
+                      : dateFormat.format(_selectedDate),
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
@@ -153,7 +159,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
                 const Icon(Icons.star, color: Color(0xFFC77DFF)),
                 const SizedBox(width: 8),
                 Text(
-                  'Баллов за день: $_dailyPoints',
+                  AppLocale.instance.tf(
+                      'Баллов за день: {n}', {'n': '$_dailyPoints'}),
                   style: const TextStyle(fontSize: 16, color: Colors.white70),
                 ),
               ],
@@ -184,8 +191,9 @@ class _DiaryScreenState extends State<DiaryScreen> {
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: isToday
-                        ? 'Как прошёл день? Запиши свои мысли...'
-                        : 'Заметок за этот день нет.',
+                        ? AppLocale.instance
+                            .t('Как прошёл день? Запиши свои мысли...')
+                        : AppLocale.instance.t('Заметок за этот день нет.'),
                     hintStyle: const TextStyle(color: Colors.grey),
                   ),
                 ),
@@ -205,7 +213,8 @@ class _DiaryScreenState extends State<DiaryScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                   icon: const Icon(Icons.save),
-                  label: const Text('Сохранить заметку', style: TextStyle(fontSize: 16)),
+                  label: Text(AppLocale.instance.t('Сохранить заметку'),
+                      style: const TextStyle(fontSize: 16)),
                   onPressed: _saveNote,
                 ),
               ),
@@ -215,14 +224,15 @@ class _DiaryScreenState extends State<DiaryScreen> {
               padding: const EdgeInsets.all(20),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.lock_outline, color: Colors.grey, size: 16),
-                  SizedBox(width: 8),
+                children: [
+                  const Icon(Icons.lock_outline, color: Colors.grey, size: 16),
+                  const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Редактирование доступно только в текущий день',
+                      AppLocale.instance
+                          .t('Редактирование доступно только в текущий день'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
+                      style: const TextStyle(color: Colors.grey),
                     ),
                   ),
                 ],

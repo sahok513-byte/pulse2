@@ -1,3 +1,4 @@
+import 'app_locale.dart';
 import 'models.dart';
 
 class ComboActionResult {
@@ -98,10 +99,16 @@ class ComboEngine {
   }
 
   static String formatDuration(int sec) {
-    if (sec >= 86400) return '${(sec / 86400).ceil()} д';
-    if (sec >= 3600) return '${(sec / 3600).round()} ч';
-    if (sec >= 60) return '${(sec / 60).round()} мин';
-    return '$sec с';
+    if (sec >= 86400) {
+      return AppLocale.instance.tf('{n} д', {'n': '${(sec / 86400).ceil()}'});
+    }
+    if (sec >= 3600) {
+      return AppLocale.instance.tf('{n} ч', {'n': '${(sec / 3600).round()}'});
+    }
+    if (sec >= 60) {
+      return AppLocale.instance.tf('{n} мин', {'n': '${(sec / 60).round()}'});
+    }
+    return AppLocale.instance.tf('{n} с', {'n': '$sec'});
   }
 
   static ComboActionResult? resolve({
@@ -118,7 +125,7 @@ class ComboEngine {
       if (!isValidRule(members)) continue;
 
       final key = rule['key'] as String;
-      final title = rule['title'] as String;
+      final title = AppLocale.instance.t(rule['title'] as String);
 
       final existing = activeTasks.where((t) =>
         t.comboKey == key &&
@@ -147,7 +154,7 @@ class ComboEngine {
           mergeTaskId: combo.id,
           isExtend: true,
           idsToDelete: const [],
-          message: 'Комбо продлено: $title',
+          message: AppLocale.instance.tf('Комбо продлено: {title}', {'title': title}),
         );
       }
 
@@ -205,7 +212,7 @@ class ComboEngine {
         mergeTaskId: mergeInto.id,
         isExtend: false,
         idsToDelete: deleteIds,
-        message: 'Комбо: $title',
+        message: AppLocale.instance.tf('Комбо: {title}', {'title': title}),
       );
     }
     return null;

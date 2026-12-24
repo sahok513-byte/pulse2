@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 import 'database.dart';
 import 'models.dart';
+import 'app_locale.dart';
 import 'custom_icons.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -256,6 +257,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   void _showAddSheet([InventoryItem? editingItem]) {
+    final t = AppLocale.instance.t;
     final nameController =
         TextEditingController(text: editingItem?.name ?? '');
     String? selectedCategory = editingItem?.category;
@@ -317,7 +319,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ],
                     style: const TextStyle(fontSize: 15),
                     decoration: InputDecoration(
-                      hintText: example ?? (isInt ? 'Например: 4' : 'Например: 3.5'),
+                      hintText: example != null
+                          ? t(example)
+                          : t(isInt ? 'Например: 4' : 'Например: 3.5'),
                       hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
                       filled: true,
                       fillColor: const Color(0xFF16161A),
@@ -340,12 +344,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(label,
+                  Text(t(label),
                       style: const TextStyle(fontSize: 11, color: Colors.grey)),
                   if (hint != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(hint,
+                      child: Text(t(hint),
                           style: const TextStyle(
                               fontSize: 10, color: Colors.white38)),
                     ),
@@ -370,7 +374,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     onChanged: (_) => setSheetState(() {}),
                     style: const TextStyle(fontSize: 15),
                     decoration: InputDecoration(
-                      hintText: example ?? 'Например: M',
+                      hintText: example != null ? t(example) : t('Например: M'),
                       hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
                       filled: true,
                       fillColor: const Color(0xFF16161A),
@@ -393,12 +397,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(label,
+                  Text(t(label),
                       style: const TextStyle(fontSize: 11, color: Colors.grey)),
                   if (hint != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text(hint,
+                      child: Text(t(hint),
                           style: const TextStyle(
                               fontSize: 10, color: Colors.white38)),
                     ),
@@ -417,13 +421,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ListTile(
                       leading: const Icon(Icons.camera_alt,
                           color: Color(0xFF9D4EDD)),
-                      title: const Text('Сделать фото'),
+                      title: Text(t('Сделать фото')),
                       onTap: () => Navigator.pop(ctx, ImageSource.camera),
                     ),
                     ListTile(
                       leading: const Icon(Icons.photo_library,
                           color: Color(0xFF9D4EDD)),
-                      title: const Text('Выбрать из галереи'),
+                      title: Text(t('Выбрать из галереи')),
                       onTap: () => Navigator.pop(ctx, ImageSource.gallery),
                     ),
                   ],
@@ -468,13 +472,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text(editingItem == null ? 'Новый предмет' : 'Редактировать предмет',
+                  Text(
+                      editingItem == null
+                          ? t('Новый предмет')
+                          : t('Редактировать предмет'),
                       style: const TextStyle(
                           fontSize: 22, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 16),
 
-                  const Text('Категория',
-                      style: TextStyle(fontSize: 11, color: Colors.grey)),
+                  Text(t('Категория'),
+                      style: const TextStyle(
+                          fontSize: 11, color: Colors.grey)),
                   const SizedBox(height: 10),
                   GridView.count(
                     crossAxisCount: 3,
@@ -511,7 +519,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                               getIconForSubtype(cat['icon']!),
                               const SizedBox(height: 8),
                               Text(
-                                cat['name']!,
+                                t(cat['name']!),
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                   fontSize: 11,
@@ -536,8 +544,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('Что добавить?',
-                              style: TextStyle(
+                          Text(t('Что добавить?'),
+                              style: const TextStyle(
                                   fontSize: 11, color: Colors.grey)),
                           const SizedBox(height: 10),
                           Wrap(
@@ -578,7 +586,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                         const SizedBox(width: 6),
                                       ],
                                       Text(
-                                        sub['label']!,
+                                        t(sub['label']!),
                                         style: TextStyle(
                                           color: selected
                                               ? Colors.white
@@ -630,17 +638,17 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                       File(selectedPhotoPath!),
                                       fit: BoxFit.cover),
                                 )
-                                    : const Column(
+                                    : Column(
                                   mainAxisAlignment:
                                   MainAxisAlignment.center,
                                   children: [
-                                    Icon(Icons.add_a_photo,
+                                    const Icon(Icons.add_a_photo,
                                         color: Color(0xFF9D4EDD),
                                         size: 30),
-                                    SizedBox(height: 5),
-                                    Text('Добавить\nфото',
+                                    const SizedBox(height: 5),
+                                    Text(t('Добавить\nфото'),
                                         textAlign: TextAlign.center,
-                                        style: TextStyle(
+                                        style: const TextStyle(
                                             fontSize: 10,
                                             color: Colors.grey)),
                                   ],
@@ -649,9 +657,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Center(
-                            child: Text('Фото предмета — необязательно',
-                                style: TextStyle(
+                          Center(
+                            child: Text(t('Фото предмета — необязательно'),
+                                style: const TextStyle(
                                     fontSize: 11, color: Colors.grey)),
                           ),
                           const SizedBox(height: 16),
@@ -661,7 +669,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             onChanged: (_) => setSheetState(() {}),
                             style: const TextStyle(fontSize: 15),
                             decoration: InputDecoration(
-                              hintText: 'Например: Чёрные чулки 40 ден',
+                              hintText: t('Например: Чёрные чулки 40 ден'),
                               hintStyle: const TextStyle(
                                   color: Colors.grey, fontSize: 14),
                               filled: true,
@@ -688,8 +696,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text('Название — так вещь появится в гардеробе',
-                              style: TextStyle(
+                          Text(t('Название — так вещь появится в гардеробе'),
+                              style: const TextStyle(
                                   fontSize: 11, color: Colors.grey)),
 
                           if (_toySubtypes.contains(selectedSubtype)) ...[
@@ -718,8 +726,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     initialValue: selectedMaterial,
                                     dropdownColor:
                                     const Color(0xFF16161A),
-                                    hint: const Text('Выберите',
-                                        style: TextStyle(
+                                    hint: Text(t('Выберите'),
+                                        style: const TextStyle(
                                             color: Colors.grey)),
                                     decoration: InputDecoration(
                                       filled: true,
@@ -748,14 +756,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     ),
                                     items: _materialOptions
                                         .map((o) => DropdownMenuItem(
-                                        value: o, child: Text(o)))
+                                        value: o, child: Text(t(o))))
                                         .toList(),
                                     onChanged: (v) => setSheetState(
                                             () => selectedMaterial = v),
                                   ),
                                   const SizedBox(height: 6),
-                                  const Text('Материал',
-                                      style: TextStyle(
+                                  Text(t('Материал'),
+                                      style: const TextStyle(
                                           fontSize: 11,
                                           color: Colors.grey)),
                                 ],
@@ -801,8 +809,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
                             width: double.infinity,
                             child: ElevatedButton.icon(
                               icon: Icon(editingItem == null ? Icons.add : Icons.save),
-                              label: Text(editingItem == null ? 'Добавить' : 'Сохранить',
-                                  style: TextStyle(fontSize: 16)),
+                              label: Text(
+                                  editingItem == null
+                                      ? t('Добавить')
+                                      : t('Сохранить'),
+                                  style: const TextStyle(fontSize: 16)),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor:
                                 const Color(0xFF9D4EDD),
@@ -879,8 +890,8 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                 showTopToast(
                                   context,
                                   editingItem == null
-                                      ? 'Предмет добавлен в гардероб'
-                                      : 'Предмет сохранён',
+                                      ? t('Предмет добавлен в гардероб')
+                                      : t('Предмет сохранён'),
                                   icon: Icons.checkroom,
                                 );
                                 Navigator.pop(context);
@@ -912,10 +923,10 @@ class _InventoryScreenState extends State<InventoryScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Предмет удалён'),
+        content: Text(AppLocale.instance.t('Предмет удалён')),
         duration: const Duration(seconds: 10),
         action: SnackBarAction(
-          label: 'Отменить',
+          label: AppLocale.instance.t('Отменить'),
           onPressed: () async {
             final db = await DatabaseHelper.instance.database;
             final map = removed.toMap();
@@ -945,11 +956,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty
-          ? const Center(
+          ? Center(
         child: Text(
-          'Твой инвентарь пуст.\nДобавь вещи, чтобы получать задания.',
+          AppLocale.instance
+              .t('Твой инвентарь пуст.\nДобавь вещи, чтобы получать задания.'),
           textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.grey, fontSize: 16),
+          style: const TextStyle(color: Colors.grey, fontSize: 16),
         ),
       )
           : ListView.builder(

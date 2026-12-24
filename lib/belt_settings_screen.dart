@@ -61,9 +61,11 @@ class _BeltSettingsScreenState extends State<BeltSettingsScreen> {
   }
 
   String _intervalLabel(int min) {
-    if (min >= 1440) return '24 ч';
-    if (min >= 60) return '${(min / 60).round()} ч';
-    return '$min мин';
+    if (min >= 1440) return AppLocale.instance.tf('{n} ч', {'n': '24'});
+    if (min >= 60) {
+      return AppLocale.instance.tf('{n} ч', {'n': '${(min / 60).round()}'});
+    }
+    return AppLocale.instance.tf('{n} мин', {'n': '$min'});
   }
 
   Widget _placeChip(String key, String title, bool enabled, bool extreme) {

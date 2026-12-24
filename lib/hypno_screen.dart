@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app_locale.dart';
 import 'database.dart';
 import 'hypno_engine.dart';
 import 'models.dart';
@@ -381,7 +382,8 @@ class _HypnoScreenState extends State<HypnoScreen>
       if (mounted) {
         showTopToast(
           context,
-          'Гипноз завершён! +$reward ⭐',
+          AppLocale.instance.tf('Гипноз завершён! +{reward} ⭐',
+              {'reward': '$reward'}),
           icon: Icons.auto_awesome,
         );
         Navigator.pop(context);
@@ -417,7 +419,8 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (mounted) {
       showTopToast(
         context,
-        'Гипноз прерван. Штраф: −$penalty ⭐',
+        AppLocale.instance.tf('Гипноз прерван. Штраф: −{penalty} ⭐',
+            {'penalty': '$penalty'}),
         icon: Icons.stop_circle_outlined,
       );
       Navigator.pop(context);
@@ -451,7 +454,7 @@ class _HypnoScreenState extends State<HypnoScreen>
     if (_words.length >= 4) return;
     final list = _activeWordList();
     if (list.isEmpty) return;
-    final text = list[_rng.nextInt(list.length)];
+    final text = AppLocale.instance.t(list[_rng.nextInt(list.length)]);
     final angle = _rng.nextDouble() * math.pi * 2;
     final controller = AnimationController(
       vsync: this,
@@ -538,12 +541,12 @@ class _HypnoScreenState extends State<HypnoScreen>
     }
     if (_isPlanned) return _buildPreStart();
     if (_isActive) return _buildSession();
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: Colors.black,
       body: Center(
         child: Text(
-          'Гипноз завершён',
-          style: TextStyle(color: Colors.white70),
+          AppLocale.instance.t('Гипноз завершён'),
+          style: const TextStyle(color: Colors.white70),
         ),
       ),
     );
@@ -562,7 +565,7 @@ class _HypnoScreenState extends State<HypnoScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Гипноз'),
+        title: Text(AppLocale.instance.t('Гипноз')),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
@@ -582,14 +585,15 @@ class _HypnoScreenState extends State<HypnoScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Погружение',
-                        style: TextStyle(
+                      Text(
+                        AppLocale.instance.t('Погружение'),
+                        style: const TextStyle(
                             fontSize: 16, fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Длительность: $durText',
+                        AppLocale.instance
+                            .tf('Длительность: {dur}', {'dur': durText}),
                         style:
                             const TextStyle(fontSize: 12, color: Colors.grey),
                       ),
@@ -600,9 +604,9 @@ class _HypnoScreenState extends State<HypnoScreen>
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Режим',
-            style: TextStyle(
+          Text(
+            AppLocale.instance.t('Режим'),
+            style: const TextStyle(
               fontSize: 15,
               color: Color(0xFFC77DFF),
               fontWeight: FontWeight.w600,
@@ -612,31 +616,33 @@ class _HypnoScreenState extends State<HypnoScreen>
           Row(
             children: [
               Expanded(
-                child: _modeButton('Телефон', !_vr, () {
+                child: _modeButton(AppLocale.instance.t('Телефон'), !_vr, () {
                   setState(() => _vr = false);
                 }),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _modeButton('VR-очки', _vr, () {
+                child: _modeButton(
+                    AppLocale.instance.t('VR-очки'), _vr, () {
                   setState(() => _vr = true);
                 }),
               ),
             ],
           ),
           const SizedBox(height: 20),
-          const Text(
-            'В гипнозе',
-            style: TextStyle(
+          Text(
+            AppLocale.instance.t('В гипнозе'),
+            style: const TextStyle(
               fontSize: 15,
               color: Color(0xFFC77DFF),
               fontWeight: FontWeight.w600,
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Пояс верности — всегда в фокусе, его не убрать. Остальные — по желанию.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          Text(
+            AppLocale.instance.t(
+                'Пояс верности — всегда в фокусе, его не убрать. Остальные — по желанию.'),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 6),
           if (belt != null)
@@ -663,9 +669,10 @@ class _HypnoScreenState extends State<HypnoScreen>
                       ),
                     ),
                   ),
-                  const Text(
-                    'в фокусе',
-                    style: TextStyle(fontSize: 12, color: Color(0xFFC77DFF)),
+                  Text(
+                    AppLocale.instance.t('в фокусе'),
+                    style: const TextStyle(
+                        fontSize: 12, color: Color(0xFFC77DFF)),
                   ),
                 ],
               ),
@@ -684,24 +691,25 @@ class _HypnoScreenState extends State<HypnoScreen>
               ),
               subtitle: Text(
                 isAtmos
-                    ? 'Атмосфера · 0 к награде'
+                    ? AppLocale.instance.t('Атмосфера · 0 к награде')
                     : '${t.subtitle} · ×${HypnoEngine.percentKept(t, _totalSec).toStringAsFixed(2)}',
                 style: const TextStyle(fontSize: 11, color: Colors.grey),
               ),
             );
           }),
           if (candidates.isEmpty && belt == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
-                'Нет доступных тасков для погружения',
-                style: TextStyle(color: Colors.grey, fontSize: 13),
+                AppLocale.instance.t('Нет доступных тасков для погружения'),
+                style: const TextStyle(color: Colors.grey, fontSize: 13),
               ),
             ),
           const SizedBox(height: 12),
-          const Text(
-            'Атмосферные таски (одежда, макияж и т.п.) попадают в сцену, но дают 0 к награде и штрафу.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          Text(
+            AppLocale.instance.t(
+                'Атмосферные таски (одежда, макияж и т.п.) попадают в сцену, но дают 0 к награде и штрафу.'),
+            style: const TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 20),
           SizedBox(
@@ -716,9 +724,10 @@ class _HypnoScreenState extends State<HypnoScreen>
                 ),
               ),
               onPressed: _busy ? null : _start,
-              child: const Text(
-                '▶ Начать гипноз',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              child: Text(
+                AppLocale.instance.t('▶ Начать гипноз'),
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -793,7 +802,8 @@ class _HypnoScreenState extends State<HypnoScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        'Осталось: ${_fmtCountdown(remaining)}',
+                        AppLocale.instance.tf('Осталось: {time}',
+                            {'time': _fmtCountdown(remaining)}),
                         style: const TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -832,7 +842,7 @@ class _HypnoScreenState extends State<HypnoScreen>
                       child: ElevatedButton.icon(
                         onPressed: _stop,
                         icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                        label: const Text('Стоп'),
+                        label: Text(AppLocale.instance.t('Стоп')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.redAccent,
                           foregroundColor: Colors.white,
@@ -854,16 +864,16 @@ class _HypnoScreenState extends State<HypnoScreen>
     final members = _membersFrom(_task.hypnoMemberIds);
     final belt = _belt;
     if (members.isEmpty && belt == null) {
-      return const Text(
-        'Погружение идёт — слушай ритм',
-        style: TextStyle(fontSize: 12, color: Colors.grey),
+      return Text(
+        AppLocale.instance.t('Погружение идёт — слушай ритм'),
+        style: const TextStyle(fontSize: 12, color: Colors.grey),
       );
     }
     final parts = <String>[];
-    if (belt != null) parts.add('Пояс');
+    if (belt != null) parts.add(AppLocale.instance.t('Пояс'));
     parts.addAll(members.map((m) => m.title));
     return Text(
-      'В гипнозе: ${parts.join(' · ')}',
+      AppLocale.instance.tf('В гипнозе: {list}', {'list': parts.join(' · ')}),
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 12, color: Color(0xFFE0C3FC)),

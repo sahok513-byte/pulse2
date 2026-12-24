@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'app_locale.dart';
 import 'models.dart';
 
 class ChallengItem {
@@ -73,7 +74,9 @@ class ChallengCondition {
 
   String toText() {
     final parts = <String>[];
-    if (placeTitle.isNotEmpty) parts.add(placeTitle);
+    if (placeTitle.isNotEmpty) {
+      parts.add(AppLocale.instance.t(placeTitle));
+    }
 
     if (items.isNotEmpty) {
       final phrases = items
@@ -82,22 +85,29 @@ class ChallengCondition {
       if (phrases.length == 1) {
         parts.add(phrases.first);
       } else {
-        parts.add('${phrases[0]} и ${phrases.sublist(1).join(', ')}');
+        parts.add(AppLocale.instance.tf('{a} и {b}', {
+          'a': phrases[0],
+          'b': phrases.sublist(1).join(', '),
+        }));
       }
     }
 
     if (inscriptionTitle != null && inscriptionTitle!.isNotEmpty) {
       final on = (inscriptionOnTitle != null && inscriptionOnTitle!.isNotEmpty)
-          ? ' $inscriptionOnTitle'
+          ? ' ${AppLocale.instance.t(inscriptionOnTitle!)}'
           : '';
-      parts.add('Надпись «$inscriptionTitle»$on');
+      parts.add(AppLocale.instance.tf(
+              'Надпись «{title}»', {'title': inscriptionTitle!}) +
+          on);
     }
 
     if (actionTitle != null && actionTitle!.isNotEmpty) {
-      parts.add(actionTitle!);
+      parts.add(AppLocale.instance.t(actionTitle!));
     }
 
-    return parts.isEmpty ? 'Подтверди, что пояс на тебе' : parts.join(' · ');
+    return parts.isEmpty
+        ? AppLocale.instance.t('Подтверди, что пояс на тебе')
+        : parts.join(' · ');
   }
 
   factory ChallengCondition.fromMap(Map<String, dynamic> m) =>
@@ -308,7 +318,10 @@ class ChallengEngine {
     'cuffs': 'с манжетами',
   };
 
-  static String? itemPhrase(String subtype) => _itemPhrases[subtype];
+  static String? itemPhrase(String subtype) {
+    final phrase = _itemPhrases[subtype];
+    return phrase == null ? null : AppLocale.instance.t(phrase);
+  }
 
   static Set<String> defaultDisabledPlaces() => extremePlaces.keys.toSet();
 
@@ -338,14 +351,14 @@ class ChallengEngine {
       final insEntry =
           inscriptions.entries.elementAt(rng.nextInt(inscriptions.length));
       insKey = insEntry.key;
-      insTitle = insEntry.value;
+      insTitle = AppLocale.instance.t(insEntry.value);
       final onOptions = <MapEntry<String, String>>[
-        const MapEntry('paper', 'на бумаге'),
-        const MapEntry('mirror', 'на зеркале'),
+        MapEntry('paper', AppLocale.instance.t('на бумаге')),
+        MapEntry('mirror', AppLocale.instance.t('на зеркале')),
       ];
       if (allowBodyInscription && !extreme) {
-        onOptions.add(const MapEntry('body', 'на теле'));
-        onOptions.add(const MapEntry('ass', 'на попе'));
+        onOptions.add(MapEntry('body', AppLocale.instance.t('на теле')));
+        onOptions.add(MapEntry('ass', AppLocale.instance.t('на попе')));
       }
       final onEntry = onOptions[rng.nextInt(onOptions.length)];
       insOnKey = onEntry.key;
@@ -361,7 +374,7 @@ class ChallengEngine {
       if (opts.isNotEmpty) {
         final actEntry = opts[rng.nextInt(opts.length)];
         actKey = actEntry.key;
-        actTitle = actEntry.value;
+        actTitle = AppLocale.instance.t(actEntry.value);
       }
     }
 
@@ -414,7 +427,7 @@ class ChallengEngine {
 
     return ChallengCondition(
       placeKey: placeEntry.key,
-      placeTitle: placeEntry.value,
+      placeTitle: AppLocale.instance.t(placeEntry.value),
       extreme: extreme,
       inscriptionKey: insKey,
       inscriptionTitle: insTitle,
@@ -441,8 +454,8 @@ class ChallengEngine {
     final c = tryParse(raw);
     if (c != null) return c.toText();
     return (raw != null && raw.isNotEmpty)
-        ? raw
-        : 'Подтверди, что пояс на тебе';
+        ? AppLocale.instance.t(raw)
+        : AppLocale.instance.t('Подтверди, что пояс на тебе');
   }
 
   static int initialDeadline(int nowMs) =>

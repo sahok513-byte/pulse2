@@ -1,4 +1,4 @@
-import 'dart:math';
+import 'app_locale.dart';
 import 'models.dart';
 
 class HypnoEngine {
@@ -128,9 +128,11 @@ class HypnoEngine {
     if (sec >= 3600) {
       final h = sec ~/ 3600;
       final m = (sec % 3600) ~/ 60;
-      return m == 0 ? '$h ч' : '$h ч $m мин';
+      return m == 0
+          ? AppLocale.instance.tf('{h} ч', {'h': '$h'})
+          : AppLocale.instance.tf('{h} ч {m} мин', {'h': '$h', 'm': '$m'});
     }
-    return '${(sec / 60).round()} мин';
+    return AppLocale.instance.tf('{n} мин', {'n': '${(sec / 60).round()}'});
   }
 
   static int defaultDurationSec() => defaultDurationMin * 60;

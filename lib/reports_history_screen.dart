@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'app_locale.dart';
 import 'package:path_provider/path_provider.dart';
 import 'database.dart';
 import 'models.dart';
@@ -128,15 +129,18 @@ class _ReportsHistoryScreenState extends State<ReportsHistoryScreen> {
                             color: Colors.grey.withValues(alpha: 0.5),
                             size: 56),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Отчётов пока нет',
-                          style: TextStyle(color: Colors.grey, fontSize: 16),
+                        Text(
+                          AppLocale.instance.t('Отчётов пока нет'),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 16),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Сделай фото-подтверждение активного пояса — снимок появится здесь',
+                        Text(
+                          AppLocale.instance.t(
+                              'Сделай фото-подтверждение активного пояса — снимок появится здесь'),
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: Colors.grey, fontSize: 12),
+                          style: const TextStyle(
+                              color: Colors.grey, fontSize: 12),
                         ),
                       ],
                     ),
@@ -163,7 +167,9 @@ class _ReportsHistoryScreenState extends State<ReportsHistoryScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'Пропущено проверок: $_missedCount',
+                                AppLocale.instance.tf(
+                                    'Пропущено проверок: {n}',
+                                    {'n': '$_missedCount'}),
                                 style: const TextStyle(
                                   color: Colors.redAccent,
                                   fontWeight: FontWeight.w600,
@@ -215,7 +221,10 @@ class _ReportsHistoryScreenState extends State<ReportsHistoryScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        task?.title ?? 'Пояс #${e.taskId}',
+                                        task?.title ??
+                                            AppLocale.instance.tf(
+                                                'Пояс #{id}',
+                                                {'id': '${e.taskId}'}),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(

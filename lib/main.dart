@@ -625,7 +625,8 @@ class _TodayScreenState extends State<TodayScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Ошибка загрузки:\n$e';
+          _error =
+              AppLocale.instance.tf('Ошибка загрузки: {error}', {'error': '$e'});
           _isLoading = false;
         });
       }
@@ -1569,7 +1570,8 @@ class _TodayScreenState extends State<TodayScreen> {
                         ),
                         const SizedBox(width: 3),
                         Text(
-                          '${task.effectiveBpm}/мин',
+                          AppLocale.instance
+                              .tf('{n}/мин', {'n': '${task.effectiveBpm}'}),
                           style: const TextStyle(
                             color: Color(0xFF9D4EDD),
                             fontSize: 11,

@@ -5,6 +5,7 @@ import 'package:timezone/timezone.dart' as tz;
 import 'package:intl/intl.dart';
 import 'dart:math';
 import 'database.dart';
+import 'app_locale.dart';
 import 'models.dart';
 
 final FlutterLocalNotificationsPlugin _notif =
@@ -95,13 +96,14 @@ Future<void> scheduleDailyReminder(int hour) async {
   await _notif.zonedSchedule(
     0,
     'Pulse',
-    'Проверь задания: ночью невыполненные станут проваленными',
+    AppLocale.instance.t('Проверь задания: ночью невыполненные станут проваленными'),
     tz.TZDateTime.from(next, tz.local),
-    const NotificationDetails(
+    NotificationDetails(
       android: AndroidNotificationDetails(
         'pulse_daily',
-        'Напоминания',
-        channelDescription: 'Вечерняя проверка заданий',
+        AppLocale.instance.t('Напоминания'),
+        channelDescription:
+            AppLocale.instance.t('Вечерняя проверка заданий'),
         importance: Importance.defaultImportance,
         priority: Priority.defaultPriority,
       ),
@@ -146,11 +148,11 @@ Future<void> scheduleRandomPings() async {
 
   final random = Random();
   final texts = [
-    'Пора отметить прогресс',
-    'Таймер идёт',
-    'Загляни в Pulse',
-    'Как дела?',
-    'Отметка дня',
+    AppLocale.instance.t('Пора отметить прогресс'),
+    AppLocale.instance.t('Таймер идёт'),
+    AppLocale.instance.t('Загляни в Pulse'),
+    AppLocale.instance.t('Как дела?'),
+    AppLocale.instance.t('Отметка дня'),
   ];
 
   final now = DateTime.now();
@@ -189,11 +191,12 @@ Future<void> scheduleRandomPings() async {
       'Pulse',
       texts[random.nextInt(texts.length)],
       tz.TZDateTime.from(ping, tz.local),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'pulse_daily',
-          'Напоминания',
-          channelDescription: 'Вечерняя проверка заданий',
+          AppLocale.instance.t('Напоминания'),
+          channelDescription:
+              AppLocale.instance.t('Вечерняя проверка заданий'),
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
         ),
@@ -234,13 +237,14 @@ Future<void> scheduleBeltCheckReminder(TaskItem task) async {
     await _notif.zonedSchedule(
       id,
       'Pulse',
-      'Пора подтвердить ношение',
+      AppLocale.instance.t('Пора подтвердить ношение'),
       tz.TZDateTime.from(target, tz.local),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'pulse_belt',
-          'Проверка пояса',
-          channelDescription: 'Напоминание подтвердить ношение',
+          AppLocale.instance.t('Проверка пояса'),
+          channelDescription:
+              AppLocale.instance.t('Напоминание подтвердить ношение'),
           importance: Importance.high,
           priority: Priority.high,
         ),

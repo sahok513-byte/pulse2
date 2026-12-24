@@ -57,17 +57,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: _langChip('ru', 'Русский')),
+              Expanded(child: _langChip('ru', t('Русский'))),
               const SizedBox(width: 8),
-              Expanded(child: _langChip('uk', 'Українська')),
+              Expanded(child: _langChip('uk', t('Українська'))),
             ],
           ),
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: _langChip('en', 'English')),
+              Expanded(child: _langChip('en', t('English'))),
               const SizedBox(width: 8),
-              Expanded(child: _langChip('de', 'Deutsch')),
+              Expanded(child: _langChip('de', t('Deutsch'))),
             ],
           ),
           const SizedBox(height: 20),

@@ -45,11 +45,11 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   String _appIconLabel() {
     switch (_appIconKey) {
       case 'notes':
-        return 'Заметки';
+        return AppLocale.instance.t('Заметки');
       case 'calendar':
-        return 'Календарь';
+        return AppLocale.instance.t('Календарь');
       case 'utilities':
-        return 'Утилиты';
+        return AppLocale.instance.t('Утилиты');
       default:
         return 'Pulse';
     }
@@ -74,7 +74,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: keys
               .map((k) => ListTile(
-                    title: Text(labels[k]!),
+                    title: Text(AppLocale.instance.t(labels[k]!)),
                     trailing: _appIconKey == k
                         ? const Icon(Icons.check, color: Color(0xFFC77DFF))
                         : null,
